@@ -16,8 +16,14 @@ from typing import Any, Mapping
 
 from torch import nn
 
-from src.contract import DOMAIN_FEATURE_NAMES, FEATURE_NAMES, TARGET_HISTORY_FEATURES
+from src.contract import (
+    DOMAIN_CHLOROPHYLL_FEATURES,
+    DOMAIN_FEATURE_NAMES,
+    FEATURE_NAMES,
+    TARGET_HISTORY_FEATURES,
+)
 from src.models.baselines import PersistenceModel, ProbabilisticPersistenceModel, ResidualMLPBaseline
+from src.models.gbdt import QuantileGBDTModel
 from src.models.rnn import EncoderDecoderGRU
 from src.models.transformer import CrossAttentionForecaster
 
@@ -28,6 +34,7 @@ MODEL_REGISTRY: dict[str, type[nn.Module]] = {
     "residual_mlp": ResidualMLPBaseline,
     "gru_encdec": EncoderDecoderGRU,
     "transformer": CrossAttentionForecaster,
+    "gbdt": QuantileGBDTModel,
 }
 
 
@@ -71,6 +78,22 @@ def infer_target_history_indices(cfg: Mapping[str, Any]) -> tuple[int, ...]:
     return indices if len(indices) == len(TARGET_HISTORY_FEATURES) else ()
 
 
+def infer_future_feature_indices(cfg: Mapping[str, Any]) -> tuple[int, ...]:
+    """Indici 0-based delle colonne potenzialmente osservate in `batch['future']`.
+
+    Esclude le 3 colonne target storiche e le 2 feature bio-ottiche di clorofilla
+    (`ci_green_clear_sky`, `green_red_ratio_clear_sky`), che per contratto sono
+    sempre mascherate al 100% in `future`. Usato da `QuantileGBDTModel`.
+    """
+    prep = cfg.get("preprocessing") or {}
+    dropped = set(prep.get("drop_features") or [])
+    kept_base = [name for name in FEATURE_NAMES if name not in dropped]
+    domain = [str(f) for f in (prep.get("domain_features") or [])]
+    all_names = kept_base + domain
+    always_masked = set(TARGET_HISTORY_FEATURES) | set(DOMAIN_CHLOROPHYLL_FEATURES)
+    return tuple(i for i, name in enumerate(all_names) if name not in always_masked)
+
+
 def build_model(cfg: Mapping[str, Any], num_features: int | None = None) -> nn.Module:
     """Crea il modello indicato in config.yaml.
 
@@ -97,7 +120,11 @@ def build_model(cfg: Mapping[str, Any], num_features: int | None = None) -> nn.M
     params = dict((model_cfg.get("params") or {}).get(name) or {})
     if name not in ("persistence", "probabilistic_persistence") and "target_col_indices" not in params:
         params["target_col_indices"] = infer_target_history_indices(cfg)
-    if name == "probabilistic_persistence" and "quantiles" not in params:
+    if name == "gbdt" and "future_col_indices" not in params:
+        fut_idx = infer_future_feature_indices(cfg)
+        if fut_idx and all(i < num_features for i in fut_idx):
+            params["future_col_indices"] = fut_idx
+    if name in ("probabilistic_persistence", "gbdt") and "quantiles" not in params:
         task_q = (cfg.get("task") or {}).get("quantiles")
         if task_q is not None:
             params["quantiles"] = tuple(task_q)
@@ -114,8 +141,10 @@ __all__ = [
     "MODEL_REGISTRY",
     "PersistenceModel",
     "ProbabilisticPersistenceModel",
+    "QuantileGBDTModel",
     "ResidualMLPBaseline",
     "build_model",
+    "infer_future_feature_indices",
     "infer_num_features",
     "infer_target_history_indices",
 ]

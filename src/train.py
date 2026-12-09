@@ -349,12 +349,14 @@ def save_checkpoint(
     best_epoch: int,
     *,
     domain_stats: Mapping[str, Mapping[str, float]] | None = None,
+    extra_state: torch.Tensor | None = None,
 ) -> None:
     """Salva best.pt: pesi e tutto ciò che serve per ricreare il modello.
 
-    Salvare anche la configurazione, `num_features` ed eventuali `domain_stats`
-    stimate sul solo `train` permette di ricaricare e valutare il modello in
-    qualsiasi momento senza ricalcolare statistiche dai dati né introdurre leakage.
+    Salvare anche la configurazione, `num_features`, eventuali `domain_stats`
+    stimate sul solo `train` ed eventuale `extra_state` (tensore `uint8` per
+    modelli non-gradient come `gbdt`) permette di ricaricare e valutare il modello
+    in qualsiasi momento con `weights_only=True` e zero leakage.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -372,6 +374,8 @@ def save_checkpoint(
             "mean": {str(k): float(v) for k, v in domain_stats["mean"].items()},
             "var": {str(k): float(v) for k, v in domain_stats["var"].items()},
         }
+    if extra_state is not None:
+        payload["extra_state"] = extra_state.detach().cpu()
     torch.save(payload, path)
 
 
@@ -394,6 +398,8 @@ def load_model_from_checkpoint(
 
     model = build_model(ckpt["config"], ckpt["num_features"])
     model.load_state_dict(ckpt["model_state_dict"])
+    if "extra_state" in ckpt and hasattr(model, "load_extra_state") and callable(model.load_extra_state):
+        model.load_extra_state(ckpt["extra_state"])
     return model.to(device).eval(), ckpt
 
 
@@ -506,9 +512,24 @@ def train(
     set_seed(int(cfg.get("seed", 42)))
     device = resolve_device(tcfg.get("device", "auto"))
 
+    sample_weight_by = str(tcfg.get("sample_weight_by", "none")).lower()
+    sample_weight_power = float(tcfg.get("sample_weight_power", 0.5))
+    train_group_weights = compute_group_sample_weights(
+        train_loader, group_by=sample_weight_by, power=sample_weight_power
+    )
+
     num_features = infer_num_features(cfg)
     model = build_model(cfg, num_features).to(device)
-    if hasattr(model, "fit_from_loader") and callable(model.fit_from_loader):
+    if hasattr(model, "fit_from_loaders") and callable(model.fit_from_loaders):
+        model.fit_from_loaders(
+            train_loader,
+            val_loader,
+            group_weights=train_group_weights,
+            sample_weight_by=sample_weight_by,
+            seed=int(cfg.get("seed", 42)),
+            verbose=verbose,
+        )
+    elif hasattr(model, "fit_from_loader") and callable(model.fit_from_loader):
         model.fit_from_loader(train_loader)
     train_criterion = build_loss(cfg).to(device)
     # In validazione monitoriamo SEMPRE la sola Pinball Loss pura (coupling_weight=0.0):
@@ -530,10 +551,10 @@ def train(
     patience = tcfg.get("early_stopping_patience")
     patience = int(patience) if patience is not None and int(patience) > 0 else None
 
-    sample_weight_by = str(tcfg.get("sample_weight_by", "none")).lower()
-    sample_weight_power = float(tcfg.get("sample_weight_power", 0.5))
-    train_group_weights = compute_group_sample_weights(
-        train_loader, group_by=sample_weight_by, power=sample_weight_power
+    extra_state = (
+        model.export_extra_state()
+        if hasattr(model, "export_extra_state") and callable(model.export_extra_state)
+        else None
     )
 
     train_ds = getattr(train_loader, "dataset", None)
@@ -630,6 +651,7 @@ def train(
                         best_val,
                         best_epoch,
                         domain_stats=domain_stats,
+                        extra_state=extra_state,
                     )
             else:
                 epochs_without_improvement += 1

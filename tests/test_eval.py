@@ -679,6 +679,112 @@ class TestCqrEnsembleAndSavePreds(unittest.TestCase):
             self.assertEqual(len(reports), 1)
             self.assertEqual(reports[0]["splits"]["id"]["n_samples"], n)
 
+    def test_eval_gbdt_and_mixed_neural_gbdt_ensemble_with_cqr(self) -> None:
+        rng = np.random.default_rng(77)
+
+        def write_area(dir_path: Path, area_name: str, n: int) -> None:
+            h_arr = np.empty(n, dtype=object)
+            hm_arr = np.empty(n, dtype=object)
+            f_arr = np.empty(n, dtype=object)
+            fm_arr = np.empty(n, dtype=object)
+            targets = rng.uniform(0.2, 0.7, size=(n, N_FUTURE, N_TARGETS)).astype(np.float32)
+            target_masks = np.zeros((n, N_FUTURE, N_TARGETS), dtype=bool)
+            positions = np.zeros((n, N_FUTURE), dtype=np.int64)
+            climates = np.array(["Csa"] * n)
+            for i in range(n):
+                lh, lf = 12, 18
+                h = rng.normal(1.0, 0.5, size=(lh, N_DEFAULT_FEATURES)).astype(np.float32)
+                hm = np.zeros((lh, N_DEFAULT_FEATURES), dtype=bool)
+                hm[:, 18:21] = True
+                hm[[0, 5, lh - 1], 18:21] = False
+                h[[0, 5, lh - 1], 18:21] = rng.uniform(0.1, 0.8, size=(3, 3)).astype(np.float32)
+                h[hm] = np.nan
+                f = rng.normal(1.0, 0.5, size=(lf, N_DEFAULT_FEATURES)).astype(np.float32)
+                fm = np.zeros((lf, N_DEFAULT_FEATURES), dtype=bool)
+                fm[:, 18:21] = True
+                f[fm] = np.nan
+                positions[i] = [4, 9, 15]
+                h_arr[i], hm_arr[i], f_arr[i], fm_arr[i] = h, hm, f, fm
+            np.savez(
+                dir_path / f"{area_name}.npz",
+                history=h_arr, history_mask=hm_arr, future=f_arr, future_mask=fm_arr,
+                target=targets, target_mask=target_masks, future_target_positions=positions,
+                climate=climates,
+            )
+            meta = {
+                "area": area_name,
+                "feature_names": list(FEATURE_NAMES),
+                "target_names": list(TARGET_NAMES),
+                "metadata_records": [{"area": area_name, "climate": "Csa"} for _ in range(n)],
+            }
+            (dir_path / f"{area_name}.json").write_text(json.dumps(meta), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tr_dir = root / "DATA" / "train_multi_output_clear_sky"
+            id_dir = root / "DATA" / "val_chopped_multi_output_clear_sky"
+            tr_dir.mkdir(parents=True)
+            id_dir.mkdir(parents=True)
+            write_area(tr_dir, "A1", 12)
+            write_area(tr_dir, "A2", 12)
+            write_area(id_dir, "A3", 8)
+            (tr_dir / "scaler.json").write_text(json.dumps({
+                "mode": "standardization_arcsinh",
+                "eps": 1e-5,
+                "mean": [0.0] * N_DEFAULT_FEATURES,
+                "var": [1.0] * N_DEFAULT_FEATURES,
+                "target_mean": [0.4, 0.45, 0.3],
+                "target_var": [0.03, 0.02, 0.02],
+            }), encoding="utf-8")
+
+            cfg = copy.deepcopy(load_config())
+            cfg["data"]["root"] = "DATA"
+            cfg["data"]["splits"] = {"train": "train_multi_output_clear_sky", "id": "val_chopped_multi_output_clear_sky"}
+            cfg["data"]["scaler_file"] = "train_multi_output_clear_sky/scaler.json"
+            cfg["data"]["train_areas_file"] = None
+            cfg["data"]["val_fraction"] = 0.5
+            cfg["preprocessing"]["mask_wind_zeros"] = False
+            cfg["preprocessing"]["domain_features"] = ["vpd"]
+            cfg["training"]["epochs"] = 1
+            cfg["training"]["batch_size"] = 8
+            cfg["training"]["device"] = "cpu"
+
+            loaders = build_dataloaders(cfg, splits=("train", "val"), project_root=root)
+            cfg_mlp = copy.deepcopy(cfg)
+            cfg_mlp["model"]["name"] = "residual_mlp"
+            cfg_gbdt = copy.deepcopy(cfg)
+            cfg_gbdt["model"]["name"] = "gbdt"
+            cfg_gbdt["model"]["params"]["gbdt"]["max_iter"] = 6
+            cfg_gbdt["model"]["params"]["gbdt"]["min_samples_leaf"] = 2
+            cfg_gbdt["model"]["params"]["gbdt"]["n_jobs"] = 1
+
+            r_mlp = train(cfg_mlp, loaders["train"], loaders["val"], output_dir=root / "runs" / "mlp_mix", verbose=False)
+            r_gbdt = train(cfg_gbdt, loaders["train"], loaders["val"], output_dir=root / "runs" / "gbdt_mix", verbose=False)
+
+            sum_dir = root / "runs" / "summary_mix"
+            reports = run_evaluation(
+                [r_mlp.checkpoint_path, r_gbdt.checkpoint_path],
+                splits=("id",),
+                device="cpu",
+                summary_dir=sum_dir,
+                save_preds=True,
+                calibrate_cqr=True,
+                ensemble=True,
+                ensemble_name="ens_mix",
+                make_plots=False,
+                project_root=root,
+                verbose=False,
+            )
+            self.assertEqual(
+                [r["experiment"] for r in reports],
+                ["mlp_mix", "mlp_mix+cqr", "gbdt_mix", "gbdt_mix+cqr", "ens_mix", "ens_mix+cqr"],
+            )
+            for rep in reports:
+                self.assertTrue(np.isfinite(rep["splits"]["id"]["overall"]["mase"]))
+                self.assertTrue(np.isfinite(rep["splits"]["id"]["overall"]["crps"]))
+                self.assertEqual(rep["splits"]["id"]["overall"]["crossing_rate"], 0.0)
+            self.assertTrue((sum_dir / "ens_mix" / "predictions_cqr_id.npz").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

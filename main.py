@@ -29,7 +29,7 @@ def _build_parser() -> argparse.ArgumentParser:
     train = sub.add_parser("train", help="addestra il modello indicato in config.yaml")
     train.add_argument("--config", type=Path, default=None, help="file di configurazione (default: config.yaml)")
     train.add_argument("--dummy", action="store_true", help="usa batch sintetici invece dei dati in DATA/")
-    train.add_argument("--model", default=None, help="sovrascrive model.name (es. persistence, probabilistic_persistence, residual_mlp, gru_encdec, transformer)")
+    train.add_argument("--model", default=None, help="sovrascrive model.name (es. persistence, probabilistic_persistence, residual_mlp, gru_encdec, transformer, gbdt)")
     train.add_argument("--name", default=None, help="sovrascrive output.experiment_name")
     train.add_argument("--epochs", type=int, default=None, help="sovrascrive training.epochs")
     train.add_argument("--seed", type=int, default=None, help="sovrascrive seed in config.yaml (la partizione train/val resta fissa a data.val_split_seed)")

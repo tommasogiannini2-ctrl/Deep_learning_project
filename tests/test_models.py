@@ -20,8 +20,10 @@ from src.models import (
     EncoderDecoderGRU,
     PersistenceModel,
     ProbabilisticPersistenceModel,
+    QuantileGBDTModel,
     ResidualMLPBaseline,
     build_model,
+    infer_future_feature_indices,
     infer_num_features,
     infer_target_history_indices,
 )
@@ -501,6 +503,102 @@ class TestCrossAttentionForecaster(unittest.TestCase):
             CrossAttentionForecaster(num_features=N_DEFAULT_FEATURES, d_model=30, nhead=4)  # non divisibile
         with self.assertRaises(ValueError):
             CrossAttentionForecaster(num_features=N_DEFAULT_FEATURES, d_model=33, nhead=3)  # dispari
+
+
+class TestQuantileGBDTModel(unittest.TestCase):
+    """Test per il Modello C (`QuantileGBDTModel`, HistGradientBoosting NaN-nativo)."""
+
+    @staticmethod
+    def _make_fitted_gbdt(num_features: int = N_DEFAULT_FEATURES, **kwargs) -> QuantileGBDTModel:
+        b1 = make_dummy_batch(batch_size=24, num_features=num_features, seed=10)
+        b2 = make_dummy_batch(batch_size=16, num_features=num_features, seed=11)
+        val_b = make_dummy_batch(batch_size=12, num_features=num_features, seed=12)
+        params = {"max_iter": 12, "min_samples_leaf": 4, "n_jobs": 1, **kwargs}
+        model = QuantileGBDTModel(num_features=num_features, **params)
+        return model.fit_from_loaders([b1, b2], [val_b], seed=42, verbose=False)
+
+    def test_untrained_equals_persistence_and_fitted_respects_contract(self) -> None:
+        batch = make_dummy_batch(batch_size=8, seed=1)
+        untrained = QuantileGBDTModel(num_features=N_DEFAULT_FEATURES, max_iter=5, n_jobs=1)
+        self.assertFalse(bool(untrained.fitted.item()))
+        torch.testing.assert_close(untrained(batch), PersistenceModel()(batch))
+
+        model = self._make_fitted_gbdt()
+        self.assertTrue(bool(model.fitted.item()))
+        self.assertEqual(sum(p.numel() for p in model.parameters()), 0)
+        preds = model(batch)
+        validate_predictions(preds, batch_size=8, require_monotonic_quantiles=True)
+        self.assertFalse(torch.allclose(preds, PersistenceModel()(batch)))
+
+    def test_strictly_causal_and_metadata_leak_free(self) -> None:
+        model = self._make_fitted_gbdt()
+        batch = make_dummy_batch(batch_size=8, seed=2)
+        ref = model(batch)
+
+        # Zero leakage da metadati e target.
+        altered_meta = dict(batch)
+        altered_meta["area"] = ["ALTRA"] * 8
+        altered_meta["climate"] = ["unknown"] * 8
+        altered_meta["target"] = torch.randn_like(batch["target"]) * 5.0
+        altered_meta["target_raw"] = torch.rand_like(batch["target_raw"])
+        torch.testing.assert_close(model(altered_meta), ref)
+
+        # Causalità: alterando il futuro dopo il 1° target, lo step 1 resta identico.
+        first_target = batch["future_target_positions"][:, 0]
+        days = torch.arange(batch["future"].shape[1]).unsqueeze(0)
+        after_first = (days > first_target.unsqueeze(1)).unsqueeze(-1)
+        change = after_first & ~batch["future_mask"]
+        altered_fut = dict(batch)
+        altered_fut["future"] = torch.where(change, batch["future"] + 5.0, batch["future"])
+        preds_fut = model(altered_fut)
+        torch.testing.assert_close(preds_fut[:, 0], ref[:, 0])
+
+    def test_handles_long_sequences_and_fully_masked_future_with_native_nans(self) -> None:
+        model = self._make_fitted_gbdt()
+        long_b = make_dummy_batch(
+            batch_size=3, min_hist_len=150, max_hist_len=160, min_fut_len=150, max_fut_len=160, seed=4
+        )
+        validate_predictions(model(long_b), batch_size=3, require_monotonic_quantiles=True)
+
+        masked_b = dict(long_b)
+        masked_b["future_mask"] = torch.ones_like(long_b["future_mask"])
+        masked_b["future"] = torch.zeros_like(long_b["future"])
+        validate_predictions(model(masked_b), batch_size=3, require_monotonic_quantiles=True)
+
+    def test_fit_with_fully_masked_future_ablation_handles_all_nan_columns(self) -> None:
+        def _mask_future(b: dict) -> dict:
+            out = dict(b)
+            out["future_mask"] = torch.ones_like(b["future_mask"])
+            out["future"] = torch.zeros_like(b["future"])
+            return out
+
+        tr = [_mask_future(make_dummy_batch(batch_size=20, seed=30)), _mask_future(make_dummy_batch(batch_size=20, seed=31))]
+        va = [_mask_future(make_dummy_batch(batch_size=10, seed=32))]
+        model = QuantileGBDTModel(num_features=N_DEFAULT_FEATURES, max_iter=8, min_samples_leaf=4, n_jobs=1)
+        model.fit_from_loaders(tr, va, seed=42, verbose=False)
+        validate_predictions(model(va[0]), batch_size=10, require_monotonic_quantiles=True)
+
+    def test_extra_state_round_trip_gives_identical_predictions(self) -> None:
+        model = self._make_fitted_gbdt()
+        batch = make_dummy_batch(batch_size=6, seed=9)
+        expected = model(batch)
+
+        payload = model.export_extra_state()
+        assert payload is not None
+        self.assertEqual(payload.dtype, torch.uint8)
+
+        reloaded = QuantileGBDTModel(num_features=N_DEFAULT_FEATURES, max_iter=12, min_samples_leaf=4, n_jobs=1)
+        reloaded.load_extra_state(payload)
+        torch.testing.assert_close(reloaded(batch), expected)
+
+    def test_build_model_infers_future_feature_indices(self) -> None:
+        cfg = copy.deepcopy(load_config())
+        cfg["model"]["name"] = "gbdt"
+        model = build_model(cfg)
+        self.assertIsInstance(model, QuantileGBDTModel)
+        self.assertEqual(model.future_col_indices, infer_future_feature_indices(cfg))
+        # Con config.yaml (F=27: 20 base + 7 domain), le 3 target e le 2 clorofille sono escluse -> 22.
+        self.assertEqual(len(model.future_col_indices), 22)
 
 
 class TestBuildModel(unittest.TestCase):

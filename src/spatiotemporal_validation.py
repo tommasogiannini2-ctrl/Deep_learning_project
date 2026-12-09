@@ -69,13 +69,14 @@ ALL_PARTITIONS: tuple[str, ...] = (
     "reserve",
     "excluded",
 )
-NEURAL_ENSEMBLE_ORDER: tuple[str, ...] = ("residual_mlp", "gru_encdec", "transformer")
+NEURAL_ENSEMBLE_ORDER: tuple[str, ...] = ("residual_mlp", "gru_encdec", "transformer", "gbdt")
 DEFAULT_MODELS: tuple[str, ...] = (
     "persistence",
     "probabilistic_persistence",
     "residual_mlp",
     "gru_encdec",
     "transformer",
+    "gbdt",
 )
 ACTIVE_PAIRS: tuple[tuple[str, str], ...] = (
     ("fitting", "val_spatial"),
@@ -742,7 +743,7 @@ def evaluate_spatiotemporal_checkpoints(
                 reports[cqr_label][sp] = rep
                 rows.append(_metrics_row(cqr_label, sp, rep))
 
-    # Ensemble multi-architettura su fitting (MLP + GRU + Transformer)
+    # Ensemble multi-architettura su fitting (MLP + GRU + Transformer + GBDT)
     neural_labels = [
         lbl for name in NEURAL_ENSEMBLE_ORDER for lbl in ckpt_paths if lbl.startswith(f"{name}_")
     ]

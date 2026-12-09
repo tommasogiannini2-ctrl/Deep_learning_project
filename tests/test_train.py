@@ -384,6 +384,25 @@ class TestCommandLine(unittest.TestCase):
             self.assertTrue(bool(model.fitted.item()))
             self.assertGreater(float(model.offsets.abs().sum().item()), 0.0)
 
+    def test_train_gbdt_saves_weights_only_checkpoint_and_reloads_identically(self) -> None:
+        cfg = _cfg(epochs=2)
+        cfg["model"]["name"] = "gbdt"
+        cfg["model"]["params"]["gbdt"]["max_iter"] = 10
+        cfg["model"]["params"]["gbdt"]["min_samples_leaf"] = 4
+        cfg["model"]["params"]["gbdt"]["n_jobs"] = 1
+        train_loader, val_loader = _loaders(cfg, n_train=2, n_val=1, batch_size=24)
+        with tempfile.TemporaryDirectory() as tmp:
+            res = train(cfg, train_loader, val_loader, output_dir=tmp, verbose=False)
+            self.assertEqual(len(res.history), 1)
+            self.assertTrue(bool(res.model.fitted.item()))
+            ckpt_path = Path(tmp) / "best.pt"
+            # Deve essere ricaricabile con weights_only=True senza errori.
+            raw_ckpt = torch.load(ckpt_path, weights_only=True)
+            self.assertIn("extra_state", raw_ckpt)
+            reloaded, ckpt = load_model_from_checkpoint(ckpt_path)
+            self.assertEqual(ckpt["config"]["model"]["name"], "gbdt")
+            torch.testing.assert_close(reloaded(val_loader[0]), res.model(val_loader[0]))
+
     def test_train_dummy_seed_override_saves_new_seed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             code = cli.main(

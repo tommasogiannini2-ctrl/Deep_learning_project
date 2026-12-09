@@ -73,7 +73,7 @@ task:
 # Modello (selezionabile via model.name; confronto sperimentale su val e OOD)
 # -----------------------------------------------------------------------------
 model:
-  name: residual_mlp          # modello da usare: persistence | probabilistic_persistence | residual_mlp | gru_encdec | transformer
+  name: residual_mlp          # modello da usare: persistence | probabilistic_persistence | residual_mlp | gru_encdec | transformer | gbdt
   # Parametri di ciascun modello: viene letto solo il blocco del modello scelto in `name`.
   params:
     persistence: {}           # nessun parametro (ripete l'ultima osservazione)
@@ -108,6 +108,16 @@ model:
       use_trend_features: true  # ΔI e ΔI/Δt da history (unico calcolo dei trend clear-sky)
       residual: true          # true: prevede la variazione rispetto a last_obs
       condition_on_last_obs: true  # true: mantiene last_obs in skip-connection sulla testa anche con residual: false
+    gbdt:
+      learning_rate: 0.05     # passo di boosting per HistGradientBoostingRegressor(loss="quantile")
+      max_iter: 300           # numero massimo di alberi (troncato con early stopping su val)
+      max_leaf_nodes: 31      # foglie massime per albero
+      min_samples_leaf: 50    # regolarizzazione anti-overfitting OOD per foglia
+      l2_regularization: 1.0  # penalità L2 sui valori foglia
+      max_features: 0.8       # subsampling colonne per split (diversità multi-seed e regolarizzazione)
+      use_trend_features: true  # ΔI e ΔI/Δt da history (stessi 24 trend clear-sky dei modelli neurali)
+      residual: true          # true: prevede la variazione rispetto a last_obs
+      n_jobs: 4               # worker paralleli per i 27 regressori (sequenziale automatico sotto 1000 campioni)
 
 # -----------------------------------------------------------------------------
 # Addestramento
