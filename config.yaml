@@ -33,7 +33,7 @@ data:
   num_workers: 0
 
 # -----------------------------------------------------------------------------
-# Preprocessing e pipeline dataset (Persona 1)
+# Preprocessing e pipeline dataset
 # -----------------------------------------------------------------------------
 preprocessing:
   normalize_features: true      # applica standardization_arcsinh con lo scaler del train
@@ -44,7 +44,7 @@ preprocessing:
   dynamic_padding: true         # padding alla lunghezza massima del batch
   use_climate: false            # fisso a false: 100% "unknown" su ood_s
   use_future_meteo: true        # false solo per ablation senza meteo futuro
-  drop_features: [wind]         # rimossa dopo ablazione multi-seed su val (bug 52% zeri in history vs 26% negativi in future)
+  drop_features: [wind]         # rimossa dopo ablazione multi-seed su val (53.9% zeri in history vs 27.1% negativi in future sulle 31 aree)
   add_delta_t: true             # feature temporali Δt rispetto a t0 e ai future_target_positions
   mask_wind_zeros: false        # disattivato perché wind è già rimossa in drop_features
   clean_history_weather: true   # QC fisico E-OBS in history (inversioni termiche, limiti fisici)

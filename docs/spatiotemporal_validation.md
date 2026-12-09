@@ -102,11 +102,11 @@ Valori completi da [`spatiotemporal_metrics.csv`](figures/spatiotemporal/spatiot
 
 ```bash
 # 1. Solo partizione 4 viste + audit anti-leakage (80/20 e spazio-temporale)
-python3 -m src.spatiotemporal_validation --audit-only
+python -m src.spatiotemporal_validation --audit-only
 
 # 2. Addestramento su fitting (early stopping su val_spatial) e valutazione completa
-python3 -m src.spatiotemporal_validation
+python -m src.spatiotemporal_validation
 
 # 3. Solo valutazione dai checkpoint già salvati in runs/spatiotemporal/
-python3 -m src.spatiotemporal_validation --eval-only
+python -m src.spatiotemporal_validation --eval-only
 ```

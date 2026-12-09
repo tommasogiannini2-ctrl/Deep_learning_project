@@ -3,7 +3,7 @@
 Questo documento definisce l'**interfaccia unica e vincolante** tra:
 
 - **Pipeline dati (`src/preprocessing.py`)** — caricamento, normalizzazione, masking, padding dinamico e `DataLoader`;
-- **Modelli (`src/models/`)** — qualsiasi architettura (baseline, RNN/LSTM/GRU, TCN, Transformer, Encoder–Decoder, ecc.);
+- **Modelli (`src/models/`)** — qualsiasi architettura (baseline, MLP, RNN/LSTM/GRU, Transformer, Encoder–Decoder, GBDT, ecc.);
 - **Training, Loss e Valutazione (`src/train.py`, `src/eval.py`, `src/metrics.py`)**.
 
 La specifica è implementata e validata automaticamente in [`src/contract.py`](../src/contract.py).
@@ -67,7 +67,7 @@ Ogni iterazione del `DataLoader` restituisce un dizionario `batch: dict[str, Any
 > **Nota sulla dimensione feature `F`**:
 > Le feature grezze di base sono `21` (ordine canonico definito in `src.contract.FEATURE_NAMES`). Con il default attuale di `config.yaml` (`drop_features: [wind]` + 7 `domain_features` appese in fondo) risulta **`F = 27`** (e i 3 indici vegetativi scalano alle posizioni `17..19`), mentre con `drop_features: []` si ha `F = 28` (indici in `18..20`) e con `domain_features: []` si torna alle `21` feature grezze (`20` senza `wind`). In generale `F = 21 - len(drop_features) + len(domain_features)`. I modelli devono leggere dinamicamente il numero di feature dalla configurazione / metadati del dataset (o da `batch["history"].shape[-1]`), mai hardcodare `21`.
 
-### Ordine Canonico delle Feature (`F = 21` di default)
+### Ordine Canonico delle Feature Grezze di Base (`21` colonne)
 
 | Indici | Gruppo | Feature |
 |---|---|---|

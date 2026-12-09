@@ -199,7 +199,7 @@ MASE, media ± deviazione standard su 3 seed:
 - **Le 5 agrometeo non battono le 7** (`+0.004 / +0.001 / +0.008`): non c'è evidenza per rimuovere `ci_green_clear_sky` e `green_red_ratio_clear_sky`.
 - **Cautele di lettura.** Su `val_temporal` e `val_combined` la deviazione standard è alta (`0.013–0.025`), quindi solo scarti superiori a circa `0.03` sono interpretabili. La copertura `0.800` su `val_spatial` vale per costruzione (è la vista su cui è calibrato il CQR) e non è una prova di buona calibrazione. Le differenze di CRPS tra varianti sono trascurabili (`0.0274–0.0281` su `val_spatial`).
 
-**Decisione:** nessuna alternativa è migliore in modo netto e coerente su tutte e tre le viste, quindi `config.yaml` ($\gamma=0.5$, 7 `domain_features`) resta invariato e i 9 modelli neurali già addestrati non vengono riaddestrati (a cui si affianca poi la 4ª famiglia `gbdt` con la medesima configurazione). La verifica è una conferma di robustezza interna, non un criterio di selezione.
+**Decisione:** nessuna alternativa è migliore in modo netto e coerente su tutte e tre le viste, quindi `config.yaml` ($\gamma=0.5$, 7 `domain_features`) resta invariato e i 12 modelli delle 4 famiglie addestrati con tale configurazione non vengono riaddestrati. La verifica è una conferma di robustezza interna, non un criterio di selezione.
 ---
 
 ## 3. Ablazione architetturale su `transformer`: Gating GLU (`use_gating`, `F = 27`, pre e post-CQR)
@@ -224,7 +224,7 @@ Confronto diretto su `seed: 42` fra `transformer_seed42` (`use_gating: true` sti
 
 ## 4. Ablazioni post-hoc e di aggregazione (CQR ed Ensemble, configurazione finale `F = 27`)
 
-Dalla valutazione completa dei nuovi run in `runs/eval_summary/summary.md` ed `eval_summary_ensemble_ablation/` emergono due ulteriori conferme dirette sui componenti post-addestramento:
+Dalla valutazione completa dei nuovi run in `runs/eval_summary_4arch/summary.md` ed `eval_summary_ensemble_ablation/` emergono due ulteriori conferme dirette sui componenti post-addestramento:
 
 ### 4.1 Effetto della calibrazione CQR (`modello` vs `modello+cqr`)
 
@@ -346,7 +346,15 @@ python main.py eval runs/transformer_seed42/best.pt runs/transformer_seed43/best
   --splits val id ood_s ood_t --calibrate-cqr --ensemble --ensemble-name ens_transformer_3seeds --no-plots \
   --summary-dir runs/eval_summary_ensemble_ablation/transformer_3seeds
 
+python main.py eval runs/gbdt_seed42/best.pt runs/gbdt_seed43/best.pt runs/gbdt_seed44/best.pt \
+  --splits val id ood_s ood_t --calibrate-cqr --ensemble --ensemble-name ens_gbdt_3seeds --no-plots \
+  --summary-dir runs/eval_summary_ensemble_ablation/gbdt_3seeds
+
 python main.py eval runs/residual_mlp_seed42/best.pt runs/gru_encdec_seed42/best.pt runs/transformer_seed42/best.pt \
   --splits val id ood_s ood_t --calibrate-cqr --ensemble --ensemble-name ens_multiarch_seed42 --no-plots \
   --summary-dir runs/eval_summary_ensemble_ablation/multiarch_seed42
+
+python main.py eval runs/residual_mlp_seed42/best.pt runs/gru_encdec_seed42/best.pt runs/transformer_seed42/best.pt runs/gbdt_seed42/best.pt \
+  --splits val id ood_s ood_t --calibrate-cqr --ensemble --ensemble-name ens_multiarch4_seed42 --no-plots \
+  --summary-dir runs/eval_summary_ensemble_ablation/multiarch4_seed42
 ```

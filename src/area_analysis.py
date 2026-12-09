@@ -1,7 +1,7 @@
 """Analisi delle predizioni per singola area (e profilo latitudinale se le aree sono latitudini).
 
 Esempio:
-    python -m src.area_analysis runs/eval_summary/ensemble_3seeds --split ood_s --output-dir docs/figures/area_analysis
+    python -m src.area_analysis runs/eval_summary_4arch/ensemble_4arch --split ood_s --output-dir docs/figures/area_analysis
 """
 
 from __future__ import annotations

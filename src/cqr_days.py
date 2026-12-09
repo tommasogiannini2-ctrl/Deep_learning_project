@@ -8,7 +8,7 @@ Confronta, sulle stesse predizioni grezze (`predictions_<split>.npz`), tre calib
 - `scalato_g<γ>`: offset per indice moltiplicato per `(giorni / giorni_rif) ** γ` (CQR normalizzato).
 
 Esempio:
-    python -m src.cqr_days runs/eval_summary/ensemble_3seeds --output-dir docs/figures/cqr_days
+    python -m src.cqr_days runs/eval_summary_4arch/ensemble_4arch --output-dir docs/figures/cqr_days
 """
 
 from __future__ import annotations
