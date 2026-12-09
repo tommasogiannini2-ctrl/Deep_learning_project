@@ -600,6 +600,14 @@ class TestQuantileGBDTModel(unittest.TestCase):
         # Con config.yaml (F=27: 20 base + 7 domain), le 3 target e le 2 clorofille sono escluse -> 22.
         self.assertEqual(len(model.future_col_indices), 22)
 
+    def test_compat_unpickler_remaps_legacy_sklearn_loss_module(self) -> None:
+        import io
+        from sklearn._loss import _loss as sklearn_cy_loss
+        from src.models.gbdt import _SklearnCompatUnpickler
+
+        cls = _SklearnCompatUnpickler(io.BytesIO()).find_class("_loss", "CyPinballLoss")
+        self.assertIs(cls, sklearn_cy_loss.CyPinballLoss)
+
 
 class TestBuildModel(unittest.TestCase):
     def test_builds_model_from_config(self) -> None:

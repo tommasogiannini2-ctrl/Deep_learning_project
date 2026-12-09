@@ -828,47 +828,6 @@ def _build_report_from_predictions(
     return report
 
 
-def evaluate_checkpoint(
-    checkpoint_path: str | Path,
-    *,
-    splits: Sequence[str] = DEFAULT_EVAL_SPLITS,
-    device: str = "auto",
-    batch_size: int | None = None,
-    use_mase: bool = True,
-    loader_cache: dict[str, dict[str, Any]] | None = None,
-    project_root: Path = PROJECT_ROOT,
-    verbose: bool = True,
-    plots_dir: Path | None = None,
-    split_dirs: Mapping[str, str | Path] | None = None,
-) -> dict[str, Any]:
-    """Valuta un checkpoint e salva le figure per split se viene indicata `plots_dir`."""
-    from src.config import load_config
-
-    cfg_file = Path(project_root) / "config.yaml"
-    base_cfg = load_config(cfg_file) if cfg_file.is_file() else None
-    meta, pred_sets, preds_raw, last_obs_raw = _predict_checkpoint_splits(
-        checkpoint_path,
-        splits=splits,
-        device=device,
-        batch_size=batch_size,
-        loader_cache=loader_cache,
-        project_root=project_root,
-        verbose=verbose,
-        include_metadata=plots_dir is not None,
-        split_dirs=split_dirs,
-        base_cfg=base_cfg,
-    )
-    return _build_report_from_predictions(
-        meta,
-        preds_raw,
-        pred_sets,
-        splits,
-        last_obs_by_split=last_obs_raw if use_mase else None,
-        verbose=verbose,
-        plots_dir=plots_dir,
-    )
-
-
 def summary_rows(reports: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Righe (esperimento, split, indice) con le metriche principali, per CSV e tabelle."""
     rows: list[dict[str, Any]] = []

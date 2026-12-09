@@ -122,16 +122,6 @@ def compute_vpd_kpa(temp_c: np.ndarray, rh_pct: np.ndarray) -> np.ndarray:
     return es * deficit_frac
 
 
-def safe_nanmean(arr: np.ndarray) -> float:
-    valid = arr[~np.isnan(arr)]
-    return float(valid.mean()) if valid.size > 0 else np.nan
-
-
-def safe_nanmax(arr: np.ndarray) -> float:
-    valid = arr[~np.isnan(arr)]
-    return float(valid.max()) if valid.size > 0 else np.nan
-
-
 def extract_domain_table(
     split_name: str,
     split_dir: Path,

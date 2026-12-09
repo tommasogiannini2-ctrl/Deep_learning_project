@@ -136,11 +136,14 @@ class ModelBank:
 
 
 SEEDS = (42, 43, 44)
-ARCHS = {"mlp": "residual_mlp", "gru": "gru_encdec", "transformer": "transformer"}
+NEURAL_ARCHS = {"mlp": "residual_mlp", "gru": "gru_encdec", "transformer": "transformer"}
+ARCHS = {**NEURAL_ARCHS, "gbdt": "gbdt"}
 MODELS: dict[str, tuple[str, ...]] = {
     "probabilistic_persistence": ("probabilistic_persistence",),
-    "ensemble_3seeds": tuple(f"{a}_seed{s}" for a in ARCHS.values() for s in SEEDS),
-    "ens_multiarch_seed42": tuple(f"{a}_seed42" for a in ARCHS.values()),
+    "ensemble_4arch": tuple(f"{a}_seed{s}" for a in ARCHS.values() for s in SEEDS),
+    "ensemble_3seeds": tuple(f"{a}_seed{s}" for a in NEURAL_ARCHS.values() for s in SEEDS),
+    "ens_multiarch4_seed42": tuple(f"{a}_seed42" for a in ARCHS.values()),
+    "ens_multiarch_seed42": tuple(f"{a}_seed42" for a in NEURAL_ARCHS.values()),
     **{f"ens_{k}_3seeds": tuple(f"{a}_seed{s}" for s in SEEDS) for k, a in ARCHS.items()},
     **{f"{a}_seed{s}": (f"{a}_seed{s}",) for a in ARCHS.values() for s in SEEDS},
 }
@@ -155,12 +158,18 @@ ABLATIONS = {
 }
 # (gruppo, modello A, cqr A, modello B o None, cqr B): con B la riga riporta A − B.
 COMPARISONS: list[tuple[str, str, bool, str | None, bool]] = [
+    ("ensemble", "ensemble_4arch", True, None, False),
+    ("ensemble", "ensemble_4arch", True, "probabilistic_persistence", False),
+    ("ensemble", "ensemble_4arch", True, "ensemble_3seeds", True),
+    *[("ensemble", "ensemble_4arch", True, f"ens_{k}_3seeds", True) for k in ARCHS],
     ("ensemble", "ensemble_3seeds", True, None, False),
     ("ensemble", "ensemble_3seeds", True, "probabilistic_persistence", False),
-    *[("ensemble", "ensemble_3seeds", True, f"ens_{k}_3seeds", True) for k in ARCHS],
-    *[("diversita", "ens_multiarch_seed42", True, f"ens_{k}_3seeds", True) for k in ARCHS],
+    *[("ensemble", "ensemble_3seeds", True, f"ens_{k}_3seeds", True) for k in NEURAL_ARCHS],
+    *[("diversita", "ens_multiarch4_seed42", True, f"ens_{k}_3seeds", True) for k in ARCHS],
+    *[("diversita", "ens_multiarch_seed42", True, f"ens_{k}_3seeds", True) for k in NEURAL_ARCHS],
     ("architettura", "ens_transformer_3seeds", True, "ens_mlp_3seeds", True),
     ("architettura", "ens_gru_3seeds", True, "ens_mlp_3seeds", True),
+    ("architettura", "ens_gbdt_3seeds", True, "ens_mlp_3seeds", True),
     *[("ablation", abl, False, ref, False) for abl, ref in ABLATIONS.items()],
     *[("seed", f"{a}_seed{s}", False, f"{a}_seed42", False) for a in ARCHS.values() for s in (43, 44)],
 ]

@@ -35,11 +35,13 @@ Firma conforme al contratto (docs/batch_contract.md):
 
 from __future__ import annotations
 
+import io
 import math
 import multiprocessing
 import os
 import pickle
 import time
+import warnings
 import zlib
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from typing import Any, Iterable, Mapping, Sequence
@@ -61,6 +63,17 @@ def _pinball_np(y_true: np.ndarray, y_pred: np.ndarray, q: float) -> float:
     """Pinball loss media NumPy per selezionare `best_iter` su `val_loader`."""
     diff = y_true - y_pred
     return float(np.mean(np.maximum(q * diff, (q - 1.0) * diff)))
+
+
+class _SklearnCompatUnpickler(pickle.Unpickler):
+    """Remappa il modulo Cython `_loss` (scikit-learn 1.8.x) a `sklearn._loss._loss` (1.9.x)."""
+
+    def find_class(self, module: str, name: str) -> Any:
+        if module == "_loss":
+            from sklearn._loss import _loss as sklearn_cy_loss
+
+            return getattr(sklearn_cy_loss, name)
+        return super().find_class(module, name)
 
 
 def _fit_single_estimator(
@@ -490,8 +503,15 @@ class QuantileGBDTModel(nn.Module):
 
     def load_extra_state(self, payload: torch.Tensor) -> None:
         """Ripristina gli estimatori scikit-learn dal tensore `torch.uint8` salvato in `best.pt`."""
-        raw = bytes(payload.detach().cpu().to(torch.uint8).numpy().tobytes())
-        data = pickle.loads(zlib.decompress(raw))
+        raw = zlib.decompress(bytes(payload.detach().cpu().to(torch.uint8).numpy().tobytes()))
+        with warnings.catch_warnings():
+            try:
+                from sklearn.exceptions import InconsistentVersionWarning
+
+                warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
+            except ImportError:
+                pass
+            data = _SklearnCompatUnpickler(io.BytesIO(raw)).load()
         self._estimators = data["estimators"]
         self._active_cols = data.get("active_cols", {})
         self.best_iters_ = data.get("best_iters", {})

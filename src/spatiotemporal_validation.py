@@ -806,7 +806,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--validation-end", type=str, default="2020-01-01")
     parser.add_argument("--runs-dir", type=str, default="runs/spatiotemporal")
     parser.add_argument("--output-dir", type=str, default="docs/figures/spatiotemporal")
-    parser.add_argument("--models", nargs="+", default=list(DEFAULT_MODELS))
+    parser.add_argument("--models", nargs="+", default=None, help="modelli da addestrare/valutare (default: DEFAULT_MODELS)")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--audit-only", action="store_true")
     parser.add_argument("--train-only", action="store_true")
@@ -852,11 +852,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.audit_only:
         return 0
 
+    explicit_models = args.models is not None
+    selected_models = list(args.models) if explicit_models else list(DEFAULT_MODELS)
+
     if not args.eval_only:
         loaders = build_spatiotemporal_loaders(
             cfg, manifest, splits=("fitting", "val_spatial"), project_root=PROJECT_ROOT
         )
-        for model_name in args.models:
+        for model_name in selected_models:
             cfg_m = copy.deepcopy(cfg)
             cfg_m["seed"] = int(args.seed)
             cfg_m["model"]["name"] = model_name
@@ -872,12 +875,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if not args.train_only:
         ckpt_paths: dict[str, Path] = {}
-        for model_name in args.models:
+        for model_name in selected_models:
             exp_name = f"{model_name}_seed{args.seed}"
             ckpt = runs_dir / exp_name / "best.pt"
-            if not ckpt.is_file():
+            if ckpt.is_file():
+                ckpt_paths[exp_name] = ckpt
+            elif explicit_models or not args.eval_only:
                 raise FileNotFoundError(f"Checkpoint mancante: {ckpt}")
-            ckpt_paths[exp_name] = ckpt
+        if not ckpt_paths:
+            raise FileNotFoundError(f"Nessun checkpoint trovato in {runs_dir} per seed {args.seed}.")
         res = evaluate_spatiotemporal_checkpoints(
             cfg, manifest, ckpt_paths, output_dir=out_dir, project_root=PROJECT_ROOT
         )

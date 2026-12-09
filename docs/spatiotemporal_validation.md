@@ -19,7 +19,7 @@ Per verificare la tenuta sia nello spazio sia nel tempo **senza toccare i test s
 | `reserve` | 8 | 618 | `2020-01-01` … `2020-05-30` | Finestre interamente nel 2020 |
 | `excluded` | 12 | 4.978 | `2018-10-24` … `2020-02-19` | Escluse: `cutoff_or_embargo` (`4.108`), `crosses_validation_end` (`281`), `no_eligible_fitting_history` (`589` di `34TFP`) |
 
-**Perché manteniamo lo split 80/20 (`44.381` / `10.917`) per l'ensemble finale a 9 modelli:**
+**Perché manteniamo lo split 80/20 (`44.381` / `10.917`) per l'ensemble finale a 12 modelli (4 famiglie × 3 seed):**
 - La partizione a 4 viste taglia il training del **44,6%** (`44.381 → 24.567` finestre), scartando l'intero 2019 (`14.828` finestre di `val_temporal`) e il `9%` di finestre a cavallo del cutoff (`4.978`).
 - Inoltre la tile `34TFP` — unica area di classe climatica **`Dfa`** nelle 31 aree ufficiali — contiene esclusivamente finestre del 2019 (`589` righe): viene esclusa da `val_temporal` per rispettare la regola di holdout temporale puro (`no_eligible_fitting_history`), privando il training del 100% della rappresentazione `Dfa`.
 - La partizione a 4 viste è quindi usata come **benchmark secondario indipendente di verifica spazio-temporale**, non come sostituto dello split principale.
@@ -79,16 +79,22 @@ Valori completi da [`spatiotemporal_metrics.csv`](figures/spatiotemporal/spatiot
 | `transformer_seed42+cqr` | `val_spatial` | 0.0734 | 0.0458 | 0.1069 | 0.707 | 0.0151 | 0.0273 | 0.800 |
 | `transformer_seed42+cqr` | `val_temporal` | 0.0718 | 0.0464 | 0.1161 | 0.878 | 0.0153 | 0.0276 | 0.776 |
 | `transformer_seed42+cqr` | `val_combined` | 0.0593 | 0.0368 | 0.0972 | 0.809 | 0.0121 | 0.0218 | 0.802 |
-| **`ens_multiarch_st`** *(3 arch.)* | `val_spatial` | **0.0728** | **0.0448** | **0.1048** | **0.692** | 0.0148 | 0.0267 | 0.777 |
-| **`ens_multiarch_st`** *(3 arch.)* | `val_temporal` | **0.0690** | **0.0438** | **0.1098** | **0.829** | 0.0147 | 0.0264 | 0.750 |
-| **`ens_multiarch_st`** *(3 arch.)* | `val_combined` | **0.0571** | **0.0348** | **0.0921** | **0.764** | 0.0115 | 0.0208 | 0.767 |
-| **`ens_multiarch_st+cqr`** *(3 arch.)* | **`val_spatial`** | **0.0728** | **0.0448** | **0.1048** | **0.692** | **0.0147** | **0.0266** | **0.804** |
-| **`ens_multiarch_st+cqr`** *(3 arch.)* | **`val_temporal`** | **0.0690** | **0.0438** | **0.1098** | **0.829** | **0.0146** | **0.0263** | **0.777** |
-| **`ens_multiarch_st+cqr`** *(3 arch.)* | **`val_combined`** | **0.0571** | **0.0348** | **0.0921** | **0.764** | **0.0114** | **0.0207** | **0.800** |
+| `gbdt_seed42` | `val_spatial` | 0.0776 | 0.0468 | 0.1092 | 0.723 | 0.0159 | 0.0284 | 0.692 |
+| `gbdt_seed42` | `val_temporal` | **0.0694** | **0.0434** | **0.1088** | **0.820** | **0.0146** | **0.0262** | 0.717 |
+| `gbdt_seed42` | `val_combined` | 0.0594 | **0.0350** | **0.0930** | **0.770** | 0.0118 | 0.0212 | 0.708 |
+| `gbdt_seed42+cqr` | `val_spatial` | 0.0776 | 0.0468 | 0.1092 | 0.723 | 0.0156 | 0.0281 | 0.800 |
+| `gbdt_seed42+cqr` | `val_temporal` | **0.0694** | **0.0434** | **0.1088** | **0.820** | **0.0145** | **0.0260** | 0.824 |
+| `gbdt_seed42+cqr` | `val_combined` | 0.0594 | **0.0350** | **0.0930** | **0.770** | 0.0117 | 0.0211 | 0.840 |
+| **`ens_multiarch_st`** *(4 arch.)* | `val_spatial` | **0.0731** | **0.0447** | **0.1044** | **0.690** | 0.0147 | 0.0266 | 0.771 |
+| **`ens_multiarch_st`** *(4 arch.)* | `val_temporal` | **0.0683** | **0.0431** | **0.1080** | **0.816** | 0.0144 | 0.0259 | 0.756 |
+| **`ens_multiarch_st`** *(4 arch.)* | `val_combined` | **0.0569** | **0.0343** | **0.0909** | **0.754** | 0.0113 | 0.0204 | 0.768 |
+| **`ens_multiarch_st+cqr`** *(4 arch.)* | **`val_spatial`** | **0.0731** | **0.0447** | **0.1044** | **0.690** | **0.0147** | **0.0265** | **0.801** |
+| **`ens_multiarch_st+cqr`** *(4 arch.)* | **`val_temporal`** | **0.0683** | **0.0431** | **0.1080** | **0.816** | **0.0143** | **0.0258** | **0.786** |
+| **`ens_multiarch_st+cqr`** *(4 arch.)* | **`val_combined`** | **0.0569** | **0.0343** | **0.0909** | **0.754** | **0.0113** | **0.0204** | **0.804** |
 
 **Osservazioni chiave:**
-- **Generalizzazione confermata su tutte e tre le viste interne**: `ens_multiarch_st+cqr` riduce la MASE del **30,8%** su `val_spatial` (`0.692`), del **17,1%** su `val_temporal` (`0.829`) e del **23,6%** su `val_combined` (`0.764`), migliorando il CRPS rispetto a `probabilistic_persistence` del **22,4–34,3%** (`0.0266`, `0.0263`, `0.0207`) con copertura 80% ben calibrata (`80,4%` / `77,7%` / `80,0%`) e `crossing_rate = 0.000`.
-- **Complementarità tra architetture sotto regime ridotto**: con sole `24.567` finestre di `fitting`, `transformer_seed42` è il migliore su `val_spatial` (`MASE 0.707`), ma perde terreno in estrapolazione temporale (`0.878` su `val_temporal`), mentre `gru_encdec_seed42` (`0.841` su `val_temporal`, `0.772` su `val_combined`) e `residual_mlp_seed42` (`0.849` / `0.791`) reggono meglio lo shift temporale e combinato. L'ensemble `ens_multiarch_st+cqr` supera ogni singolo modello su **tutte** le metriche di accuratezza e CRPS su tutti e tre gli holdout.
+- **Generalizzazione confermata su tutte e tre le viste interne**: `ens_multiarch_st+cqr` (4 architetture: MLP + GRU + Transformer + GBDT) riduce la MASE del **31,0%** su `val_spatial` (`0.690`), del **18,4%** su `val_temporal` (`0.816`) e del **24,6%** su `val_combined` (`0.754`), migliorando il CRPS rispetto a `probabilistic_persistence` del **31,3–34,7%** (`0.0265`, `0.0258`, `0.0204`) con copertura 80% ben calibrata (`80,1%` / `78,6%` / `80,4%`) e `crossing_rate = 0.000`.
+- **Complementarità tra 4 paradigmi sotto regime ridotto**: con sole `24.567` finestre di `fitting`, `transformer_seed42` è il migliore singolo su `val_spatial` (`MASE 0.707`), `gru_encdec_seed42` è forte su `val_temporal`/`val_combined` (`0.841` / `0.772`), mentre **`gbdt_seed42` domina lo shift temporale puro e combinato** (`0.820` su `val_temporal`, `0.770` su `val_combined`, pur restando dietro su `val_spatial` `0.723`). Combinare le 4 famiglie (`ens_multiarch_st+cqr`) supera ogni singolo modello e l'ensemble a 3 architetture (`0.692 / 0.829 / 0.764`) su **tutte e tre le viste**.
 
 ---
 

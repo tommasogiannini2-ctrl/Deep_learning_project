@@ -4,13 +4,13 @@ Le finestre della stessa area geografica condividono suolo, clima e calendario f
 
 ## Risultati principali dell’ensemble finale
 
-Metriche di `ensemble_3seeds+cqr` (media sui tre indici) e differenza appaiata rispetto a `probabilistic_persistence` (non calibrata con CQR, come nella tabella del README):
+Metriche di `ensemble_4arch+cqr` (4 famiglie × 3 seed = 12 modelli, media sui tre indici) e differenza appaiata rispetto a `probabilistic_persistence` (non calibrata con CQR, come nella tabella del README):
 
 | Split | MASE (IC 95%) | CRPS (IC 95%) | Copertura 80% (IC 95%) | Δ MASE vs persistenza | Δ CRPS vs persistenza | Δ Copertura vs persistenza |
 |---|---:|---:|---:|---:|---:|---:|
-| `id` *(80 aree)* | 0,732 [0,703; 0,764] | 0,0305 [0,0285; 0,0327] | 78,0% [76,4%; 79,5%] | −0,267 [−0,297; −0,235] | −0,0141 [−0,0163; −0,0121] | +3,9 [+2,1; +5,8] pp |
-| `ood_s` *(50 aree)* | 0,727 [0,712; 0,743] | 0,0403 [0,0375; 0,0428] | 75,3% [74,3%; 76,2%] | −0,274 [−0,289; −0,258] | −0,0195 [−0,0213; −0,0174] | +8,3 [+5,6; +10,5] pp |
-| `ood_t` *(80 aree)* | 0,762 [0,739; 0,787] | 0,0337 [0,0310; 0,0365] | 75,3% [73,7%; 76,8%] | −0,238 [−0,261; −0,212] | −0,0133 [−0,0150; −0,0118] | +2,1 [+0,5; +3,7] pp |
+| `id` *(80 aree)* | 0,728 [0,701; 0,757] | 0,0303 [0,0283; 0,0325] | 78,0% [76,5%; 79,5%] | **−0,271** [−0,299; −0,242] | **−0,0143** [−0,0163; −0,0124] | **+3,9** [+2,2; +5,7] pp |
+| `ood_s` *(50 aree)* | 0,725 [0,712; 0,741] | 0,0402 [0,0374; 0,0427] | 75,0% [74,0%; 75,9%] | **−0,275** [−0,289; −0,260] | **−0,0196** [−0,0214; −0,0175] | **+8,0** [+5,3; +10,3] pp |
+| `ood_t` *(80 aree)* | 0,753 [0,731; 0,776] | 0,0332 [0,0306; 0,0361] | 75,6% [74,0%; 77,1%] | **−0,247** [−0,268; −0,224] | **−0,0137** [−0,0153; −0,0123] | **+2,3** [+0,8; +4,0] pp |
 
 Tutti gli intervalli di differenza rispetto a `probabilistic_persistence` escludono lo zero su tutti gli split e su tutte e tre le metriche.
 
@@ -20,6 +20,15 @@ Tutti i modelli in questa sezione includono la calibrazione CQR stimata su `val`
 
 | Confronto | `id` Δ MASE (IC 95%) | `ood_s` Δ MASE (IC 95%) | `ood_t` Δ MASE (IC 95%) |
 |---|---:|---:|---:|
+| `ensemble_4arch` − `ensemble_3seeds` | **−0,004** [−0,007; −0,001] | −0,001 [−0,003; +0,001] | **−0,009** [−0,012; −0,006] |
+| `ensemble_4arch` − `ens_mlp_3seeds` | **−0,020** [−0,027; −0,014] | **−0,021** [−0,026; −0,016] | **−0,025** [−0,032; −0,019] |
+| `ensemble_4arch` − `ens_gru_3seeds` | **−0,018** [−0,024; −0,012] | **−0,020** [−0,023; −0,018] | **−0,015** [−0,021; −0,010] |
+| `ensemble_4arch` − `ens_transformer_3seeds` | **−0,017** [−0,024; −0,009] | **−0,017** [−0,021; −0,012] | **−0,029** [−0,034; −0,023] |
+| `ensemble_4arch` − `ens_gbdt_3seeds` | **−0,031** [−0,041; −0,022] | **−0,043** [−0,049; −0,036] | **−0,021** [−0,029; −0,013] |
+| `ens_multiarch4_seed42` − `ens_mlp_3seeds` | **−0,021** [−0,028; −0,015] | **−0,023** [−0,027; −0,019] | **−0,021** [−0,027; −0,016] |
+| `ens_multiarch4_seed42` − `ens_gru_3seeds` | **−0,019** [−0,025; −0,012] | **−0,023** [−0,027; −0,019] | **−0,011** [−0,018; −0,005] |
+| `ens_multiarch4_seed42` − `ens_transformer_3seeds` | **−0,018** [−0,025; −0,010] | **−0,019** [−0,024; −0,014] | **−0,025** [−0,031; −0,019] |
+| `ens_multiarch4_seed42` − `ens_gbdt_3seeds` | **−0,032** [−0,043; −0,022] | **−0,045** [−0,051; −0,038] | **−0,017** [−0,025; −0,009] |
 | `ensemble_3seeds` − `ens_mlp_3seeds` | **−0,016** [−0,023; −0,010] | **−0,019** [−0,024; −0,014] | **−0,016** [−0,022; −0,011] |
 | `ensemble_3seeds` − `ens_gru_3seeds` | **−0,014** [−0,019; −0,009] | **−0,019** [−0,022; −0,016] | **−0,006** [−0,011; −0,001] |
 | `ensemble_3seeds` − `ens_transformer_3seeds` | **−0,013** [−0,018; −0,007] | **−0,015** [−0,019; −0,012] | **−0,020** [−0,024; −0,016] |
@@ -28,12 +37,13 @@ Tutti i modelli in questa sezione includono la calibrazione CQR stimata su `val`
 | `ens_multiarch_seed42` − `ens_transformer_3seeds` | **−0,011** [−0,017; −0,004] | **−0,014** [−0,018; −0,010] | **−0,011** [−0,016; −0,007] |
 | `ens_transformer_3seeds` − `ens_mlp_3seeds` | −0,004 [−0,014; +0,007] | −0,004 [−0,010; +0,003] | +0,004 [−0,004; +0,011] |
 | `ens_gru_3seeds` − `ens_mlp_3seeds` | −0,003 [−0,012; +0,008] | −0,000 [−0,007; +0,007] | **−0,010** [−0,019; −0,000] |
+| `ens_gbdt_3seeds` − `ens_mlp_3seeds` | +0,011 [−0,001; +0,023] | **+0,022** [+0,013; +0,030] | −0,004 [−0,016; +0,007] |
 
 In grassetto i casi il cui IC al 95% esclude lo zero.
 
-- **Ensemble completo vs singole famiglie**: `ensemble_3seeds+cqr` migliora significativamente sia la MASE sia il CRPS su tutti e tre gli split di test rispetto a ciascun ensemble mono-architettura a 3 seed.
-- **Diversità architetturale (3 modelli vs 3 modelli)**: combinare le tre architetture su un solo seed (`ens_multiarch_seed42+cqr`) batte significativamente `ens_mlp_3seeds+cqr` ed `ens_transformer_3seeds+cqr` su tutti gli split, e batte `ens_gru_3seeds+cqr` su `id` e `ood_s` (mentre su `ood_t` è statisticamente equivalente).
-- **Singole architetture a confronto**: tra `ens_transformer_3seeds+cqr`, `ens_gru_3seeds+cqr` ed `ens_mlp_3seeds+cqr` su `id` e `ood_s` nessuna differenza in MASE esclude lo zero, mentre su `ood_t` `ens_gru_3seeds+cqr` supera `ens_mlp_3seeds+cqr` (`−0,010`). Sulla copertura 80% di `ood_s`, `ens_mlp_3seeds+cqr` resta nettamente sopra Transformer (`+2,4` pp) e GRU (`+2,8` pp).
+- **Contributo del 4° paradigma (`ensemble_4arch` vs `ensemble_3seeds`)**: integrare `gbdt` nell’ensemble riduce significativamente `MASE` su `id` (`−0,004`) e soprattutto su `ood_t` (`−0,009` [−0,012; −0,006], con `CRPS` `−0,0004` e copertura `+0,29` pp), riduce significativamente il `CRPS` anche su `ood_s` (`−0,0001` [−0,0002; −0,0000]), e batte significativamente tutti e 4 gli ensemble mono-architettura a 3 seed su **tutti gli split**.
+- **Diversità architetturale (4 modelli vs 3 modelli)**: `ens_multiarch4_seed42+cqr` (un seed × 4 architetture) supera significativamente **ogni** ensemble mono-architettura a 3 seed su tutti e tre gli split di test, incluso `ens_gru_3seeds` su `ood_t` (`−0,011`).
+- **Singole architetture a confronto**: tra le reti neurali su `id` e `ood_s` nessuna differenza in MASE esclude lo zero, mentre su `ood_t` `ens_gru_3seeds+cqr` supera `ens_mlp_3seeds+cqr` (`−0,010`); `ens_gbdt_3seeds+cqr` eguaglia le reti neurali su `ood_t` (con copertura significativamente superiore all’MLP: `+1,6` pp [+0,7; +2,6]), ma resta dietro l’MLP su `ood_s` (`+0,022` MASE, `−3,1` pp copertura).
 
 ## Ablazioni (`F = 27`) e variabilità tra seed
 
@@ -49,8 +59,9 @@ Il bootstrap sui test misura l’incertezza campionaria sulle aree a pesi fissat
 | `abl_mlp_coupling_01` − `mlp_42` | +0,005 [−0,004; +0,015] | −0,013 [−0,027; +0,001] | **−0,015** [−0,027; −0,004] | Peggiora `val` (+0,027); su test neutro rispetto allo spread del seed |
 | `abl_transformer_no_gating` − `trf_42` | **+0,014** [+0,003; +0,024] | **+0,012** [+0,007; +0,016] | +0,003 [−0,005; +0,012] | Rimuovere il gating GLU peggiora significativamente `id` e `ood_s` |
 | *Riferimento seed `residual_mlp` (43/44 − 42)* | −0,006 / **−0,009** | **−0,021** / **−0,026** | **−0,020** / **−0,025** | Scarto copertura fino a `+3,7` pp |
-| *Riferimento seed `gru_encdec` (43/44 − 42)* | **+0,010** / +0,007 | **+0,021** / **+0,010** | **+0,010** / +0,004 | Scarto copertura fino a `+4,5` pp |
+| *Riferimento seed `gru_encdec` (43/44 − 42)* | **+0,010** / +0,007 | **+0,021** / +0,010 | **+0,010** / +0,004 | Scarto copertura fino a `+4,5` pp |
 | *Riferimento seed `transformer` (43/44 − 42)* | −0,004 / +0,002 | **+0,008** / **+0,010** | **−0,013** / **−0,009** | Scarto copertura fino a `+5,2` pp |
+| *Riferimento seed `gbdt` (43/44 − 42)* | +0,000 / −0,001 | +0,000 / +0,000 | +0,000 / +0,001 | Scarto copertura fino a `+0,4` pp |
 
 - **Effetti solidi oltre l'incertezza:** su `id`, rimuovere `future_meteo` (`+0,044`), `domain+trends` (`+0,028`), `delta_t` (`+0,014`), includere `wind` (`+0,010`), o togliere il gating GLU nel Transformer (`+0,014`, e `+0,012` su `ood_s`) peggiora significativamente la MASE ben oltre la varianza campionaria sulle aree (mentre su `val` rimuovere `future_meteo`, `trends`, `delta_t`, `residual` o attivare `with_wind`/`coupling_01`/`area_weight_10` peggiora nettamente oltre la std 3-seed `±0,007`).
 - **Attenzione allo spread tra seed su OOD:** poiché `residual_mlp_seed42` è il seed con errore OOD più alto dei tre (`seed 43/44 − 42` arriva a `−0,026` su `ood_s` e `−0,025` su `ood_t`), scarti negativi fino a `−0,020` su `ood_s`/`ood_t` per varianti addestrate sul solo `seed 42` rientrano nella variabilità stocastica del singolo seed.
@@ -58,7 +69,7 @@ Il bootstrap sui test misura l’incertezza campionaria sulle aree a pesi fissat
 ## Limiti e riproduzione
 
 - L’incertezza è calcolata a checkpoint e offset CQR fissati: non include la varianza del riaddestramento né la varianza della calibrazione su `val` (che ha solo `11` aree).
-- Per riprodurre i file dopo aver esportato tutte le predizioni con `main.py eval ... --save-preds` (inclusi i 7 checkpoint ablativi):
+- Per riprodurre i file dopo aver esportato tutte le predizioni con `main.py eval ... --save-preds` (inclusi `gbdt_seed{42,43,44}` e i 7 checkpoint ablativi):
 
 ```bash
 python -m src.bootstrap_ci --output-dir docs/figures/bootstrap_ci

@@ -11,7 +11,7 @@ L'obiettivo è misurare il contributo marginale di ciascuna scelta progettuale �
 - **Perimetro dei dati**: 31 aree train filtrate in [`configs/train_crop60_tiles.txt`](../configs/train_crop60_tiles.txt) (`data.val_fraction: 0.20`, `data.val_split_seed: 42`). Tutti gli esperimenti di questo documento usano la configurazione unificata attuale in [`config.yaml`](../config.yaml): `F = 27` feature (`drop_features: [wind]`, `7` feature di dominio biofisico stimate dinamicamente sul solo `train`, `add_delta_t: true`, `clean_history_weather: true`, `sample_weight_by: area`, `sample_weight_power: 0.5`).
 - **Modello di riferimento per le ablazioni su input/loss**: `residual_mlp_seed42` (modello veloce, ~45s/run su CPU), così da isolare il segnale netto di ogni modifica senza introdurre varianza dovuta al cambio di architettura.
 - **Modello di riferimento per il gating**: `transformer_seed42` (`use_gating: true`) confrontato con `abl_transformer_no_gating` (`use_gating: false`).
-- **Configurazioni e log**: i 16 file YAML dedicati si trovano in [`configs/ablations_crop60/`](../configs/ablations_crop60/); i risultati delle ablazioni unificate su `residual_mlp` sono salvati in `runs/eval_summary_ablations/summary.md` e `summary.csv`, quelli della verifica 3 seed su `val` in `runs/eval_summary_domain_val_3seeds/summary.md`, quelli del gating sul `transformer` in `runs/eval_summary_transformer_gating/summary.md` e la scomposizione dell'ensemble in `runs/eval_summary_ensemble_ablation/`.
+- **Configurazioni e log**: i 14 file YAML dedicati si trovano in [`configs/ablations_crop60/`](../configs/ablations_crop60/); i risultati delle ablazioni unificate su `residual_mlp` sono salvati in `runs/eval_summary_ablations/summary.md` e `summary.csv`, quelli della verifica 3 seed su `val` in `runs/eval_summary_domain_val_3seeds/summary.md`, quelli del gating sul `transformer` in `runs/eval_summary_transformer_gating/summary.md` e la scomposizione dell'ensemble in `runs/eval_summary_ensemble_ablation/`.
 - **Metriche**: `RMSE`, `MAE`, `WMAPE`, `MASE` (persistenza = `1.000` sullo stesso split), `Pinball`, `CRPS` e `Copertura 80%` (nominale `0.800`). Le tabelle delle sezioni 2 e 3 riportano sia l'output grezzo pre-CQR sia il risultato post-CQR (`+cqr`), mentre la sezione 4 confronta le configurazioni calibrate `+cqr`.
 
 ---
@@ -32,9 +32,9 @@ L'obiettivo è misurare il contributo marginale di ciascuna scelta progettuale �
 | `abl_mlp_with_wind` | [`abl_mlp_with_wind.yaml`](../configs/ablations_crop60/abl_mlp_with_wind.yaml) | `preprocessing.drop_features: []` (`wind` mantenuto, `F = 28`) | Verifica sulla configurazione `F = 27` dell'esclusione di `wind` |
 | `abl_mlp_no_residual` | [`abl_mlp_no_residual.yaml`](../configs/ablations_crop60/abl_mlp_no_residual.yaml) | `model.params.residual_mlp.residual: false` *(mantiene `condition_on_last_obs: true`)* | Guadagno della formulazione residuale ($\Delta$ rispetto a `last_obs`) |
 | `abl_mlp_coupling_01` | [`abl_mlp_coupling_01.yaml`](../configs/ablations_crop60/abl_mlp_coupling_01.yaml) | `training.coupling_weight: 0.1` | Effetto della penalità di coerenza $\Delta\mathrm{NDVI}$–$\Delta\mathrm{GNDVI}$ |
-| `abl_mlp_no_weather_qc` | [`abl_mlp_no_weather_qc.yaml`](../configs/ablations_crop60/abl_mlp_no_weather_qc.yaml) | `preprocessing.clean_history_weather: false` *(sostituisce la vecchia `abl_mlp_weather_qc.yaml` pre-promozione)* | Effetto della rimozione delle 55 inversioni termiche E-OBS in `history` |
+| `abl_mlp_no_weather_qc` | [`abl_mlp_no_weather_qc.yaml`](../configs/ablations_crop60/abl_mlp_no_weather_qc.yaml) | `preprocessing.clean_history_weather: false` | Effetto della rimozione delle 55 inversioni termiche E-OBS in `history` |
 | `abl_mlp_weather_qc_clip` | [`abl_mlp_weather_qc_clip.yaml`](../configs/ablations_crop60/abl_mlp_weather_qc_clip.yaml) | `clean_history_weather: true` + `clip_future_weather: true` | Effetto combinato con clipping fisico di `rainfall`/`solar_irradiance`/`humidity` in `future` |
-| `abl_mlp_no_area_weight` | [`abl_mlp_no_area_weight.yaml`](../configs/ablations_crop60/abl_mlp_no_area_weight.yaml) | `training.sample_weight_by: none` *(sostituisce `abl_mlp_area_weight_05.yaml` pre-promozione)* | Confronto con training non pesato ($\gamma = 0.0$ vs $\gamma = 0.5$) |
+| `abl_mlp_no_area_weight` | [`abl_mlp_no_area_weight.yaml`](../configs/ablations_crop60/abl_mlp_no_area_weight.yaml) | `training.sample_weight_by: none` | Confronto con training non pesato ($\gamma = 0.0$ vs $\gamma = 0.5$) |
 | `abl_mlp_area_weight_10` | [`abl_mlp_area_weight_10.yaml`](../configs/ablations_crop60/abl_mlp_area_weight_10.yaml) | `training.sample_weight_by: area`, `sample_weight_power: 1.0` | Verifica del ribilanciamento inverso pieno ($\gamma = 1.0$, ratio `32.4x`) |
 
 ### 2.2 Risultati completi su `val`, `id`, `ood_s`, `ood_t` (`F = 27`, da `runs/eval_summary_ablations/summary.md`)
@@ -235,7 +235,9 @@ Gli offset conformi stimati esclusivamente su `val` lasciano invariati `RMSE`, `
 | `residual_mlp_seed42` | `0.733` / `0.734` / `0.706` / `0.685` | `0.800` / `0.780` / `0.748` / `0.737` | `+6.7` / `+4.6` / `+4.2` / `+5.2` pp |
 | `gru_encdec_seed42` | `0.741` / `0.717` / `0.685` / `0.694` | `0.800` / `0.762` / `0.727` / `0.742` | `+5.9` / `+4.5` / `+4.2` / `+4.8` pp |
 | `transformer_seed42` | `0.731` / `0.696` / `0.678` / `0.668` | `0.800` / `0.753` / `0.726` / `0.724` | `+6.9` / `+5.7` / `+4.7` / `+5.6` pp |
-| `ensemble_3seeds` *(9 modelli)* | `0.774` / `0.759` / `0.733` / `0.732` | `0.803` / `0.780` / `0.753` / `0.753` | `+3.0` / `+2.1` / `+1.9` / `+2.2` pp |
+| `gbdt_seed42` | `0.704` / `0.707` / `0.668` / `0.697` | `0.800` / `0.776` / `0.732` / `0.766` | `+9.6` / `+6.9` / `+6.4` / `+6.9` pp |
+| `ensemble_3seeds` *(9 modelli neurali)* | `0.774` / `0.759` / `0.733` / `0.732` | `0.803` / `0.780` / `0.753` / `0.753` | `+3.0` / `+2.1` / `+1.9` / `+2.2` pp |
+| `ensemble_4arch` *(12 modelli, 4 fam.)* | `0.770` / `0.760` / `0.730` / `0.736` | `0.802` / `0.780` / `0.750` / `0.756` | `+3.2` / `+2.0` / `+2.0` / `+2.0` pp |
 
 ### 4.2 Effetto dell'Ensemble: multi-seed vs multi-architettura
 
@@ -246,15 +248,19 @@ Per separare il guadagno dovuto alla sola riduzione di varianza (*multi-seed* su
 | `residual_mlp_seed42+cqr` *(singolo)* | 1 | `0.704` / `0.0237` / `0.800` | `0.768` / `0.0320` / `0.780` | `0.776` / `0.0431` / `0.748` | `0.806` / `0.0357` / `0.737` |
 | `gru_encdec_seed42+cqr` *(singolo)* | 1 | `0.707` / `0.0238` / `0.800` | `0.756` / `0.0317` / `0.762` | `0.750` / `0.0420` / `0.727` | `0.777` / `0.0345` / `0.742` |
 | `transformer_seed42+cqr` *(singolo)* | 1 | `0.698` / `0.0235` / `0.800` | `0.767` / `0.0322` / `0.753` | `0.757` / `0.0425` / `0.726` | `0.806` / `0.0360` / `0.724` |
+| `gbdt_seed42+cqr` *(singolo)* | 1 | `0.725` / `0.0246` / `0.800` | `0.762` / `0.0319` / `0.776` | `0.770` / `0.0431` / `0.732` | `0.776` / `0.0344` / `0.766` |
 | `ens_mlp_3seeds+cqr` *(solo multi-seed)* | 3 | `0.702` / `0.0236` / `0.800` | `0.749` / `0.0311` / **`0.782`** | `0.746` / `0.0412` / **`0.762`** | `0.778` / `0.0343` / `0.749` |
 | `ens_gru_3seeds+cqr` *(solo multi-seed)* | 3 | `0.703` / `0.0237` / `0.802` | `0.746` / `0.0313` / `0.773` | `0.746` / `0.0416` / `0.734` | `0.768` / `0.0341` / `0.750` |
 | `ens_transformer_3seeds+cqr` *(solo multi-seed)* | 3 | `0.689` / `0.0232` / `0.801` | `0.745` / `0.0312` / `0.770` | `0.742` / `0.0414` / `0.738` | `0.782` / `0.0347` / `0.742` |
-| `ens_multiarch_seed42+cqr` *(3 arch., seed 42)* | 3 | **`0.681`** / **`0.0229`** / `0.800` | `0.735` / `0.0307` / `0.773` | `0.728` / `0.0404` / `0.743` | `0.770` / `0.0341` / `0.741` |
-| **`ensemble_3seeds+cqr`** *(3 arch. × 3 seed)* | **9** | `0.687` / `0.0231` / **`0.803`** | **`0.732`** / **`0.0305`** / `0.780` | **`0.727`** / **`0.0403`** / `0.753` | **`0.762`** / **`0.0337`** / **`0.753`** |
+| `ens_gbdt_3seeds+cqr` *(solo multi-seed)* | 3 | `0.724` / `0.0245` / `0.800` | `0.760` / `0.0318` / `0.776` | `0.768` / `0.0430` / `0.731` | `0.774` / `0.0343` / **`0.765`** |
+| `ens_multiarch_seed42+cqr` *(3 arch. neurali, seed 42)* | 3 | **`0.681`** / **`0.0229`** / `0.800` | `0.735` / `0.0307` / `0.773` | `0.728` / `0.0404` / `0.743` | `0.770` / `0.0341` / `0.741` |
+| `ens_multiarch4_seed42+cqr` *(4 arch., seed 42)* | 4 | **`0.681`** / **`0.0229`** / `0.800` | **`0.727`** / **`0.0303`** / `0.775` | **`0.723`** / **`0.0401`** / `0.745` | `0.757` / `0.0334` / `0.749` |
+| `ensemble_3seeds+cqr` *(3 arch. neurali × 3 seed)* | 9 | `0.687` / `0.0231` / **`0.803`** | `0.732` / `0.0305` / `0.780` | `0.727` / `0.0403` / `0.753` | `0.762` / `0.0337` / `0.753` |
+| **`ensemble_4arch+cqr`** *(4 arch. × 3 seed)* | **12** | `0.688` / `0.0231` / `0.802` | `0.728` / **`0.0303`** / `0.780` | `0.725` / `0.0402` / `0.750` | **`0.753`** / **`0.0332`** / `0.756` |
 
-- **Guadagno da multi-seed (3 seed, stessa architettura)**: riduce l'errore su tutti gli split rispetto al singolo run (`~0.011–0.030` su MASE sui test); il beneficio è particolarmente netto su `residual_mlp` (`ood_s 0.776 → 0.746`, `ood_t 0.806 → 0.778`) e `transformer` (`id 0.767 → 0.745`, `ood_t 0.806 → 0.782`).
-- **Guadagno da diversità architetturale (a parità di 3 modelli)**: `ens_multiarch_seed42+cqr` supera **tutti** gli ensemble mono-architettura a 3 seed su `val` (`MASE 0.681`, `CRPS 0.0229`), `id` (`0.735`, `CRPS 0.0307`) e `ood_s` (`0.728`, `CRPS 0.0404`), e supera `ens_mlp_3seeds+cqr` e `ens_transformer_3seeds+cqr` anche su `ood_t` (`0.770` vs `0.778–0.782`, statisticamente appaiato a `ens_gru_3seeds+cqr` `0.768`), confermando il valore della complementarità tra *inductive bias*.
-- **Effetto congiunto (`ensemble_3seeds+cqr`, 9 modelli)**: sommare diversità architetturale e media multi-seed produce il miglior risultato assoluto su tutti e tre gli split di valutazione (`MASE 0.732 / 0.727 / 0.762`, `CRPS 0.0305 / 0.0403 / 0.0337`).
+- **Guadagno da multi-seed (3 seed, stessa architettura)**: riduce l'errore rispetto al singolo run soprattutto sui modelli neurali (`residual_mlp` `ood_s 0.776 → 0.746`, `ood_t 0.806 → 0.778`; `transformer` `id 0.767 → 0.745`, `ood_t 0.806 → 0.782`); su `gbdt` (`max_features: 0.8`) il margine tra seed è più contenuto (`0.776 → 0.774` `ood_t`, spread `<0.001`).
+- **Guadagno da diversità architetturale (3/4 famiglie su seed 42 vs 3 seed mono-architettura)**: `ens_multiarch4_seed42+cqr` (4 modelli) supera **tutti** gli ensemble mono-architettura a 3 seed su **tutti gli split** (`val 0.681`, `id 0.727`, `ood_s 0.723`, `ood_t 0.757`, `CRPS 0.0229 / 0.0303 / 0.0401 / 0.0334`), confermando il forte vantaggio dell'unione tra reti neurali e alberi a boosting rispetto al solo bagging di seed.
+- **Effetto congiunto (`ensemble_4arch+cqr`, 12 modelli)**: combinare le 4 famiglie sui 3 seed ottiene il miglior `CRPS` assoluto su tutti e tre i test split (`0.0303 / 0.0402 / 0.0332`) e migliora significativamente `ensemble_3seeds+cqr` su `id` (`0.732 → 0.728`) e soprattutto su `ood_t` (`0.762 → 0.753`, con copertura `75,3% → 75,6%`).
 - **Incertezza statistica (bootstrap per area)**: gli intervalli di confidenza al 95% sulle differenze appaiate (insieme alla variabilità tra seed) sono raccolti in [`bootstrap_ci.md`](bootstrap_ci.md).
 
 ---
@@ -265,13 +271,13 @@ Per separare il guadagno dovuto alla sola riduzione di varianza (*multi-seed* su
 |---|---|---|
 | **Meteo futuro (`use_future_meteo`)** | Contributo più forte su tutti e 4 gli split (`val +0.057`, `id +0.044`, `ood_s +0.013`, `ood_t +0.021` MASE rimuovendolo) | **Mantenuto** (`true`) |
 | **Trend clear-sky (`use_trend_features`)** | Driver dominante su tutti gli split nella 2×2 (`val +0.031/+0.039`, `id +0.022/+0.028` rimuovendolo, Sez. 2.5) | **Mantenuti** (`true`) |
-| **Feature biofisiche (`domain_features`)** | Migliori su tutte le metriche medie `val` su 3 seed (`MASE 0.714` vs `0.717` / `0.718`), pur con trade-off documentato su `ood_s` rispetto ai soli trend (Sez. 2.5) | **Mantenute** (`7` feature) |
+| **Feature biofisiche (`domain_features`)** | Migliori su tutte le metriche medie `val` su 3 seed (`MASE 0.714` vs `0.717` / `0.718`); verifica 3-seed spazio-temporale neutra su `val_spatial` e favorevole su `val_temporal` (Sez. 2.5 e 2.6) | **Mantenute** (`7` feature) |
 | **Rimozione vento (`drop_features: [wind]`)** | Includere `wind` peggiora `val` (`+0.022` MASE) e `id` (`+0.010`, oltre IC 95%) | **Escluso** (`F = 27`) |
 | **Codifica temporale continua (`Δt`)** | Peggiora `val` (`+0.028` MASE) e `id` (`+0.014`, oltre IC 95%) se rimossa | **Mantenuta** (`true`) |
 | **Predizione residuale (`residual`)** | Migliora `val` (`+0.017` MASE senza) e `id` (`+0.006`) | **Mantenuta** (`true`) |
 | **Coupling `NDVI–GNDVI`** | `coupling_weight: 0.1` peggiora `val` (`+0.027` MASE) e `id` (`+0.005`) | **Disattivato** (`0.0`) |
 | **Gating GLU nel Transformer** | Con verifica `+cqr`, migliora MASE su tutti e 4 gli split (`val -0.013`, `id -0.014`, `ood_s -0.012`, `ood_t -0.004`) e CRPS su `val`/`id`/`ood_s` | **Mantenuto** (`true`) |
-| **CQR + Ensemble 3 seed** | Migliori risultati assoluti su tutti gli split di test (`MASE 0.732 / 0.727 / 0.762`, `val 0.687`) | **Attivo** in valutazione |
+| **CQR + Ensemble 4 architetture × 3 seed** | Migliori risultati su `id`/`ood_s`/`ood_t` (`MASE 0.728 / 0.725 / 0.753`, `CRPS 0.0303 / 0.0402 / 0.0332`) | **Attivo** in valutazione (`ensemble_4arch+cqr`) |
 | **Weather QC fisico & clipping** | Rimozione 55 inversioni storiche (`clean_history_weather: true`, [`weather_qc.md`](weather_qc.md)); neutra su `val` (`0.704` vs `0.705`), clipping futuro neutro su `val` e distorsivo su pioggia a media zero | **`clean_history_weather: true`**, `clip_future_weather: false` |
 | **Pesatura temperata per area (`sample_weight_by`)** | $\gamma=1.0$ degrada `val`/`id` (`ratio 32,4x`); $\gamma=0.5$ vs $\gamma=0.0$ è sostanzialmente neutro entro lo spread di singolo seed (`val 0.704` vs `0.710`, `id 0.768` vs `0.767`) pur riducendo il peso delle top-3 aree (`51,1% → 31,9%`) | **Attiva** (`area`, `0.5`) |
 
