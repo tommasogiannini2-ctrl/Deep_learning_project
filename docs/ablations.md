@@ -199,7 +199,7 @@ MASE, media ± deviazione standard su 3 seed:
 - **Le 5 agrometeo non battono le 7** (`+0.004 / +0.001 / +0.008`): non c'è evidenza per rimuovere `ci_green_clear_sky` e `green_red_ratio_clear_sky`.
 - **Cautele di lettura.** Su `val_temporal` e `val_combined` la deviazione standard è alta (`0.013–0.025`), quindi solo scarti superiori a circa `0.03` sono interpretabili. La copertura `0.800` su `val_spatial` vale per costruzione (è la vista su cui è calibrato il CQR) e non è una prova di buona calibrazione. Le differenze di CRPS tra varianti sono trascurabili (`0.0274–0.0281` su `val_spatial`).
 
-**Decisione:** nessuna alternativa è migliore in modo netto e coerente su tutte e tre le viste, quindi `config.yaml` ($\gamma=0.5$, 7 `domain_features`) resta invariato e l'ensemble a 9 modelli non viene riaddestrato. La verifica è una conferma di robustezza interna, non un criterio di selezione.
+**Decisione:** nessuna alternativa è migliore in modo netto e coerente su tutte e tre le viste, quindi `config.yaml` ($\gamma=0.5$, 7 `domain_features`) resta invariato e i 9 modelli neurali già addestrati non vengono riaddestrati (a cui si affianca poi la 4ª famiglia `gbdt` con la medesima configurazione). La verifica è una conferma di robustezza interna, non un criterio di selezione.
 ---
 
 ## 3. Ablazione architetturale su `transformer`: Gating GLU (`use_gating`, `F = 27`, pre e post-CQR)

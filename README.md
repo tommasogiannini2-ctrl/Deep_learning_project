@@ -452,11 +452,11 @@ La `persistence`, la `probabilistic_persistence` e il `gbdt` non hanno parametri
 Il modulo [`src/eval.py`](src/eval.py) carica i checkpoint (`load_model_from_checkpoint`), riusa lo stesso preprocessing e scaler del train, riporta le predizioni sulla scala originale e salva i report JSON (`eval/metrics.json`) più le tabelle comparative (`summary.csv`, `summary.md`). Tutte le metriche seguono lo script ufficiale in [`src/metrics.py`](src/metrics.py) (MASE rispetto a `last_obs_raw` sullo stesso split, Pinball media sui 3 quantili, CRPS integrata su `[0.1, 0.5, 0.9]`).
 
 ```bash
-python main.py eval runs/persistence/best.pt runs/probabilistic_persistence/best.pt runs/residual_mlp_seed42/best.pt runs/gru_encdec_seed42/best.pt runs/transformer_seed42/best.pt
+python main.py eval runs/persistence/best.pt runs/probabilistic_persistence/best.pt runs/residual_mlp_seed42/best.pt runs/gru_encdec_seed42/best.pt runs/transformer_seed42/best.pt runs/gbdt_seed42/best.pt
 python main.py eval runs/*/best.pt --splits val id ood_s ood_t --save-preds --calibrate-cqr
-python main.py eval runs/residual_mlp_seed*/best.pt runs/gru_encdec_seed*/best.pt runs/transformer_seed*/best.pt --ensemble --ensemble-name ensemble_3seeds --calibrate-cqr --save-preds
+python main.py eval runs/residual_mlp_seed*/best.pt runs/gru_encdec_seed*/best.pt runs/transformer_seed*/best.pt runs/gbdt_seed*/best.pt --ensemble --ensemble-name ensemble_4arch --calibrate-cqr --save-preds
 # Valutazione su uno split esterno non visto in addestramento (es. test set nascosto dei docenti):
-python main.py eval runs/residual_mlp_seed*/best.pt runs/gru_encdec_seed*/best.pt runs/transformer_seed*/best.pt --splits test --split-dir test=DATA/test_hidden --calibrate-cqr --ensemble --ensemble-name ensemble_3seeds --summary-dir runs/eval_summary_test
+python main.py eval runs/residual_mlp_seed*/best.pt runs/gru_encdec_seed*/best.pt runs/transformer_seed*/best.pt runs/gbdt_seed*/best.pt --splits test --split-dir test=DATA/test_hidden --calibrate-cqr --ensemble --ensemble-name ensemble_4arch --summary-dir runs/eval_summary_test
 ```
 
 Opzioni principali di `main.py eval`:
