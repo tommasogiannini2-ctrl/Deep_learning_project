@@ -1,6 +1,8 @@
 """Punto di ingresso del progetto.
 
 Uso:
+    python main.py test /percorso/del/dataset                  # valuta subito l'ensemble finale pre-addestrato
+
     python main.py train                                      # addestra con config.yaml sui dati veri
     python main.py train --model gru_encdec --name gru_encdec # sceglie modello e nome da terminale
     python main.py train --dummy                              # prova la pipeline con batch sintetici (senza DATA/)
@@ -15,6 +17,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import glob
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -60,6 +63,19 @@ def _build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--ensemble", action="store_true", help="calcola anche l'ensemble (media dei quantili) dei checkpoint")
     ev.add_argument("--ensemble-members", nargs="+", type=Path, default=None, help="sottoinsieme esplicito di checkpoint da combinare nell'ensemble (attiva --ensemble)")
     ev.add_argument("--ensemble-name", default="ensemble", help="nome dell'esperimento ensemble nei report (default: ensemble)")
+
+    tst = sub.add_parser(
+        "test",
+        help="valuta il modello finale pre-addestrato (ensemble_4arch+cqr) su un dataset esterno passando solo il path",
+    )
+    tst.add_argument("dataset_path", type=Path, help="cartella con i file .npz/.json dello split da testare")
+    tst.add_argument("--bundle-dir", type=Path, default=None, help="cartella del bundle pre-addestrato (default: checkpoints/ensemble_4arch)")
+    tst.add_argument("--device", default="auto", help="auto | cpu | cuda | mps (default: auto)")
+    tst.add_argument("--batch-size", type=int, default=None, help="batch size di inferenza (default: training.batch_size)")
+    tst.add_argument("--output-dir", type=Path, default=None, help="cartella di output dei report (default: runs/test_eval)")
+    tst.add_argument("--save-preds", action="store_true", help="salva predizioni e metadati in <output-dir>/predictions_test.npz")
+    tst.add_argument("--no-plots", action="store_true", help="salta la generazione dei grafici")
+    tst.add_argument("--no-mase", action="store_true", help="non calcola la MASE")
     return parser
 
 
@@ -94,6 +110,20 @@ def _run_train(args: argparse.Namespace) -> int:
     return 0
 
 
+def _expand_checkpoint_args(specs: Sequence[Path]) -> list[Path]:
+    """Espande eventuali wildcard (es. `runs/*_seed*/best.pt`) anche su shell Windows."""
+    expanded: list[Path] = []
+    for spec in specs:
+        raw = str(spec)
+        if glob.has_magic(raw):
+            matches = sorted(Path(m) for m in glob.glob(raw, recursive=True) if Path(m).is_file())
+            if matches:
+                expanded.extend(matches)
+                continue
+        expanded.append(spec)
+    return expanded
+
+
 def _run_eval(args: argparse.Namespace) -> int:
     from src.eval import DEFAULT_EVAL_SPLITS, parse_split_dirs, run_evaluation
 
@@ -105,8 +135,13 @@ def _run_eval(args: argparse.Namespace) -> int:
     else:
         splits = DEFAULT_EVAL_SPLITS
 
+    checkpoints = _expand_checkpoint_args(args.checkpoints)
+    ensemble_members = (
+        _expand_checkpoint_args(args.ensemble_members) if args.ensemble_members is not None else None
+    )
+
     run_evaluation(
-        args.checkpoints,
+        checkpoints,
         splits=splits,
         split_dirs=split_dirs or None,
         device=args.device,
@@ -118,8 +153,24 @@ def _run_eval(args: argparse.Namespace) -> int:
         calibrate_cqr=args.calibrate_cqr,
         cqr_by_days=args.cqr_by_days,
         ensemble=args.ensemble,
-        ensemble_members=args.ensemble_members,
+        ensemble_members=ensemble_members,
         ensemble_name=args.ensemble_name,
+    )
+    return 0
+
+
+def _run_test(args: argparse.Namespace) -> int:
+    from src.eval import run_bundle_test
+
+    run_bundle_test(
+        args.dataset_path,
+        bundle_dir=args.bundle_dir,
+        device=args.device,
+        batch_size=args.batch_size,
+        output_dir=args.output_dir,
+        use_mase=not args.no_mase,
+        make_plots=not args.no_plots,
+        save_preds=args.save_preds,
     )
     return 0
 
@@ -130,6 +181,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_train(args)
     if args.command == "eval":
         return _run_eval(args)
+    if args.command == "test":
+        return _run_test(args)
     raise AssertionError(f"Comando non gestito: {args.command}")  # argparse impedisce di arrivarci
 
 

@@ -207,11 +207,21 @@ pip install -r requirements.txt
 
 **Dati.** La cartella `DATA/` non è versionata (vedi `.gitignore`). Va copiata nella cartella principale del progetto con la struttura fornita dal professore, cioè una sottocartella per split (`train_multi_output_clear_sky`, `val_chopped_multi_output_clear_sky`, `ood-s_chopped_multi_output_clear_sky`, `ood-t_chopped_multi_output_clear_sky`) contenente i file `.npz` e `.json` per area, più `scaler.json` nella cartella del train. I nomi delle cartelle sono in `config.yaml`, sezione `data.splits`.
 
-**Test.**
+**Test unitari.**
 
 ```bash
 python -m unittest discover tests
 ```
+
+### Valutazione rapida del modello finale su un nuovo dataset (test set nascosto)
+
+Per testare subito l'ensemble finale (`ensemble_4arch+cqr`, 12 modelli pre-addestrati) su un nuovo dataset con lo stesso formato `.npz`/`.json` è sufficiente passare **solo il percorso della cartella dati**:
+
+```bash
+python main.py test /percorso/del/dataset
+```
+
+Il repository include già il bundle auto-contenuto [`checkpoints/ensemble_4arch/`](checkpoints/ensemble_4arch/) (i 12 checkpoint + `scaler.json` + gli offset CQR congelati stimati su `val`): **non serve riaddestrare** e **non è necessario avere `DATA/train_multi_output_clear_sky/`** in locale. I report (`metrics.json`, `metrics_cqr.json`, `summary.csv`, `summary.md`) e i grafici vengono salvati in `runs/test_eval/` (opzioni facoltative: `--output-dir`, `--device`, `--save-preds`, `--no-plots`).
 
 ---
 
@@ -220,11 +230,13 @@ python -m unittest discover tests
 ```
 .
 ├── config.yaml                 # configurazione unica (iperparametri e percorsi)         [fatto]
+├── checkpoints/
+│   └── ensemble_4arch/         # bundle finale auto-contenuto (12 pesi + scaler + CQR) [fatto]
 ├── configs/
 │   ├── train_crop60_tiles.txt  # elenco delle 31 aree train con crop >= 60%            [fatto]
 │   └── ablations_crop60/       # 14 configurazioni YAML per gli studi ablativi         [fatto]
 ├── requirements.txt            # dipendenze con versioni fissate                         [fatto]
-├── main.py                     # punto di ingresso (comandi train ed eval)               [fatto]
+├── main.py                     # punto di ingresso (comandi test, train ed eval)         [fatto]
 ├── docs/
 │   ├── Traccia.pdf             # traccia ufficiale del progetto                          [fatto]
 │   ├── ablations.md            # studio ablativo completo (input, architettura, CQR, ensemble) [fatto]
@@ -452,6 +464,10 @@ La `persistence`, la `probabilistic_persistence` e il `gbdt` non hanno parametri
 Il modulo [`src/eval.py`](src/eval.py) carica i checkpoint (`load_model_from_checkpoint`), riusa lo stesso preprocessing e scaler del train, riporta le predizioni sulla scala originale e salva i report JSON (`eval/metrics.json`) più le tabelle comparative (`summary.csv`, `summary.md`). Tutte le metriche seguono lo script ufficiale in [`src/metrics.py`](src/metrics.py) (MASE rispetto a `last_obs_raw` sullo stesso split, Pinball media sui 3 quantili, CRPS integrata su `[0.1, 0.5, 0.9]`).
 
 ```bash
+# Valutazione immediata con il solo percorso del dataset (bundle pre-addestrato + scaler + CQR congelato):
+python main.py test /percorso/del/dataset
+
+# Valutazione manuale da checkpoint in runs/:
 python main.py eval runs/persistence/best.pt runs/probabilistic_persistence/best.pt runs/residual_mlp_seed42/best.pt runs/gru_encdec_seed42/best.pt runs/transformer_seed42/best.pt runs/gbdt_seed42/best.pt
 python main.py eval runs/*/best.pt --splits val id ood_s ood_t --save-preds --calibrate-cqr
 python main.py eval runs/residual_mlp_seed*/best.pt runs/gru_encdec_seed*/best.pt runs/transformer_seed*/best.pt runs/gbdt_seed*/best.pt --ensemble --ensemble-name ensemble_4arch --calibrate-cqr --save-preds
@@ -460,7 +476,7 @@ python main.py eval runs/residual_mlp_seed*/best.pt runs/gru_encdec_seed*/best.p
 ```
 
 Opzioni principali di `main.py eval`:
-- `--split-dir NOME=PERCORSO` *(ripetibile)*: associa uno split esterno (es. il test set nascosto) a una cartella di file `.npz`/`.json`, consentendo di valutare checkpoint già salvati senza riaddestrare né modificare `config.yaml` (in alternativa `eval` eredita automaticamente eventuali nuovi split aggiunti a `data.splits` in `config.yaml`).
+- `--split-dir NOME=PERCORSO` *(ripetibile)*: associa uno split esterno (es. il test set nascosto) a una cartella di file `.npz`/`.json`, consentendo di valutare checkpoint già salvati senza riaddestrare né modificare `config.yaml` (in alternativa `eval` eredita automaticamente eventuali nuovi split aggiunti a `data.splits` in `config.yaml`). Nota: anche valutando solo uno split esterno, `DATA/train_multi_output_clear_sky/` deve rimanere presente in `DATA/` per caricare `scaler.json` e (con `--calibrate-cqr` / `--cqr-by-days`) le 11 aree interne di `val`; i pattern wildcard sui checkpoint (es. `runs/*_seed*/best.pt`) vengono espansi direttamente in Python e funzionano anche su Windows.
 - `--save-preds`: salva in `<run>/eval/predictions_<split>.npz` le predizioni sulla scala originale insieme a `target_raw`, `target_mask`, `areas`, `climates`, `sample_idx`, `last_obs_raw`, `target_delta_t`, `target_days` e `forecast_date`. `target_days` contiene i giorni effettivi da $t_0$ anche se la configurazione azzera `target_delta_t` come input del modello.
 - `--calibrate-cqr`: stima gli offset conformi CQR $(H=3, C=3)$ **esclusivamente sullo split `val`** (statistica d'ordine esatta $\lceil (n+1)(1-\alpha) \rceil$ con `method="inverted_cdf"`, mediana $q_{0.5}$ invariata, offset $\ge 0$ per non restringere intervalli già calibrati su `val`) e aggiunge il report `<esperimento>+cqr` (`metrics_cqr.json`).
 - `--cqr-by-days`: variante opzionale (attiva la calibrazione CQR senza alterare `--calibrate-cqr` di default) che stima su `val` gli offset $(5, C)$ per fascia di giorni effettivi da $t_0$ (`1–7`, `8–14`, `15–21`, `22–28`, `29+`) e salva `<esperimento>+cqr_days` (`metrics_cqr_days.json` e `predictions_cqr_days_<split>.npz` con `--save-preds`).
@@ -534,6 +550,10 @@ python main.py eval \
   --ensemble-name ensemble_4arch
 
 # 4. Valutazione del modello finale (ensemble_4arch+cqr) sullo split nascosto
+#    Opzione A (consigliata, richiede solo il path del dataset grazie a checkpoints/ensemble_4arch/):
+python main.py test /percorso/del/dataset
+#    Opzione B (da checkpoint locali in runs/; mantenere DATA/train_multi_output_clear_sky/ in DATA/
+#    per scaler.json e per la calibrazione CQR su val; i pattern wildcard *_seed* funzionano anche su Windows):
 python main.py eval \
   runs/residual_mlp_seed42/best.pt runs/residual_mlp_seed43/best.pt runs/residual_mlp_seed44/best.pt \
   runs/gru_encdec_seed42/best.pt runs/gru_encdec_seed43/best.pt runs/gru_encdec_seed44/best.pt \
@@ -641,7 +661,7 @@ Tutte le tabelle complete e l'analisi dettagliata sulla configurazione finale `F
 - [x] **Metriche ufficiali (`src/metrics.py`)**: integrato lo script fornito dai docenti (MASE sullo stesso split per NDVI/GNDVI/EVI con persistenza = 1.000, Pinball media sui 3 quantili, CRPS trapezoidale su `[0.1, 0.5, 0.9]`).
 - [x] **EDA e Domain EDA aggiornate sul train filtrato**: `python -m src.eda` e `python -m src.domain_eda` rieseguiti sulle 31 aree (`55.298` finestre).
 - [x] **Training multi-seed (`42/43/44`) e valutazione finale**: completati `persistence`, `probabilistic_persistence`, `residual_mlp`, `gru_encdec`, `transformer`, `gbdt` (12 modelli), CQR su `val` ed `ensemble_4arch+cqr`.
-- [x] **Versioni di Python e delle librerie**: `requirements.txt` e suite di **199 unit test** verdi (`python -m unittest discover tests`), incluso supporto `--split-dir` per il test set nascosto e i test su `QuantileGBDTModel`.
+- [x] **Versioni di Python e delle librerie**: `requirements.txt` e suite di **202 unit test** verdi (`python -m unittest discover tests`), incluso supporto `--split-dir`, bundle pre-addestrato `main.py test <dataset_path>` e test su `QuantileGBDTModel`.
 - [x] **Suite di ablation sulle 31 aree**: completate le varianti su `residual_mlp` (incluso Weather QC in [`docs/weather_qc.md`](docs/weather_qc.md)) + gating GLU su `transformer` + analisi CQR/ensemble in [`docs/ablations.md`](docs/ablations.md) (`configs/ablations_crop60/`); verifica a 3 seed di $\gamma$ e domain features in [docs/ablations.md](docs/ablations.md) §2.6.
 - [x] **Validazione interna spazio-temporale e audit anti-leakage**: partizione a 4 viste con embargo di 30 giorni, verifica `PASS` su `80/20` e `4-viste`, e benchmark end-to-end su `val_spatial`/`val_temporal`/`val_combined` in [`docs/spatiotemporal_validation.md`](docs/spatiotemporal_validation.md).
 - [x] **Error analysis finale** per regime, giorni effettivi, indice, stagione e vista per singola area su `ood_s` ([docs/error_analysis.md](docs/error_analysis.md)), **CQR per fasce di giorni** integrato come `--cqr-by-days` ([docs/cqr_days.md](docs/cqr_days.md)) e **intervalli di confidenza bootstrap per area** ([docs/bootstrap_ci.md](docs/bootstrap_ci.md)).

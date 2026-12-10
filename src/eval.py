@@ -34,6 +34,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import shutil
 import time
 from dataclasses import dataclass
 from datetime import date
@@ -49,6 +50,8 @@ from src.contract import QUANTILES, TARGET_SHORT_NAMES, move_batch_to_device
 from src.metrics import VIS, metrics as compute_vi_metrics
 
 DEFAULT_EVAL_SPLITS: tuple[str, ...] = ("id", "ood_s", "ood_t")
+DEFAULT_BUNDLE_DIR: Path = Path("checkpoints") / "ensemble_4arch"
+BUNDLE_MANIFEST_FILE = "manifest.json"
 METRICS_FILE = "metrics.json"
 METRICS_CQR_FILE = "metrics_cqr.json"
 METRICS_CQR_DAYS_FILE = "metrics_cqr_days.json"
@@ -672,6 +675,7 @@ def _data_cache_key(
     cfg: Mapping[str, Any],
     include_forecast_dates: bool,
     domain_stats: Mapping[str, Any] | None = None,
+    scaler_file_override: str | Path | None = None,
 ) -> str:
     """Chiave che identifica i dati prodotti da una configurazione (per riusare i DataLoader)."""
     data_cfg = dict(cfg.get("data") or {})
@@ -683,6 +687,7 @@ def _data_cache_key(
             "preprocessing": cfg.get("preprocessing"),
             "dates": include_forecast_dates,
             "domain_stats": domain_stats,
+            "scaler_file_override": str(scaler_file_override) if scaler_file_override is not None else None,
         },
         sort_keys=True,
         default=str,
@@ -701,6 +706,7 @@ def _predict_checkpoint_splits(
     include_metadata: bool = False,
     split_dirs: Mapping[str, str | Path] | None = None,
     base_cfg: Mapping[str, Any] | None = None,
+    scaler_file_override: str | Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, PredictionSet], dict[str, np.ndarray], dict[str, np.ndarray | None]]:
     """Carica un checkpoint ed esegue l'inferenza (scala originale) sugli split indicati."""
     from src.dataset import PreprocessingConfig, build_dataloaders
@@ -717,15 +723,26 @@ def _predict_checkpoint_splits(
     # Stesso scaler (solo train) e stesso preprocessing usati in addestramento.
     needs_scaler = prep.normalize_features or prep.normalize_targets
     ckpt_domain_stats = ckpt.get("domain_stats")
-    scaler = (
-        ArcsinhScaler.from_config(cfg, project_root=project_root, domain_stats=ckpt_domain_stats)
-        if needs_scaler
-        else None
-    )
+    if needs_scaler:
+        if scaler_file_override is not None:
+            scaler = ArcsinhScaler.from_json(scaler_file_override)
+            if prep.mask_wind_zeros:
+                scaler = scaler.with_positive_wind_stats()
+            if ckpt_domain_stats is not None:
+                scaler = scaler.with_domain_stats(ckpt_domain_stats["mean"], ckpt_domain_stats["var"])
+        else:
+            scaler = ArcsinhScaler.from_config(cfg, project_root=project_root, domain_stats=ckpt_domain_stats)
+    else:
+        scaler = None
     target_scaler = scaler if prep.normalize_targets else None
 
     # I DataLoader dipendono solo da dati, preprocessing e domain_stats: li riusiamo tra checkpoint compatibili.
-    key = _data_cache_key(cfg, include_metadata, domain_stats=ckpt_domain_stats)
+    key = _data_cache_key(
+        cfg,
+        include_metadata,
+        domain_stats=ckpt_domain_stats,
+        scaler_file_override=scaler_file_override,
+    )
     cache = loader_cache.setdefault(key, {}) if loader_cache is not None else {}
     missing = [s for s in ordered_splits if s not in cache]
     if missing:
@@ -739,9 +756,10 @@ def _predict_checkpoint_splits(
         )
 
     quantiles = cfg.get("task", {}).get("quantiles", QUANTILES)
+    exp_name = checkpoint_path.parent.name if checkpoint_path.name == "best.pt" else checkpoint_path.stem
     meta: dict[str, Any] = {
         "checkpoint": str(checkpoint_path),
-        "experiment": checkpoint_path.parent.name,
+        "experiment": exp_name,
         "model": cfg["model"]["name"],
         "num_features": int(ckpt["num_features"]),
         "best_epoch": int(ckpt["best_epoch"]),
@@ -1209,3 +1227,236 @@ def run_evaluation(
             print("Grafici per checkpoint: <cartella checkpoint>/eval/plots/")
         print(f"Riepilogo: {csv_path} e {md_path}")
     return reports
+
+
+def export_ensemble_bundle(
+    checkpoints: Sequence[str | Path],
+    scaler_path: str | Path,
+    cqr_offsets: np.ndarray | Sequence[Sequence[float]],
+    output_dir: str | Path,
+    *,
+    ensemble_name: str = "ensemble_4arch",
+    quantiles: Sequence[float] = QUANTILES,
+    cqr_calibration_note: str = "CQR offsets fitted exclusively on internal validation split (val)",
+) -> Path:
+    """Esporta un bundle auto-contenuto (checkpoint + scaler.json + offset CQR congelati).
+
+    Consente di valutare l'ensemble finale su qualsiasi dataset esterno con il solo
+    percorso della cartella dati (`python main.py test <dataset_path>`), senza avere
+    `DATA/train_multi_output_clear_sky/` né riaddestrare.
+    """
+    if len(checkpoints) < 2:
+        raise ValueError("Il bundle ensemble richiede almeno 2 checkpoint.")
+    ckpt_paths = [Path(c) for c in checkpoints]
+    for p in ckpt_paths:
+        if not p.is_file():
+            raise FileNotFoundError(f"Checkpoint non trovato: {p}")
+
+    scaler_src = Path(scaler_path)
+    if not scaler_src.is_file():
+        raise FileNotFoundError(f"File scaler.json non trovato: {scaler_src}")
+
+    offsets = np.asarray(cqr_offsets, dtype=np.float64)
+    if offsets.ndim != 2 or offsets.shape[0] <= 0 or offsets.shape[1] <= 0 or not np.all(np.isfinite(offsets)):
+        raise ValueError(f"cqr_offsets deve essere una matrice 2D finita non vuota, trovata shape {offsets.shape}.")
+
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    scaler_dst = out_dir / "scaler.json"
+    if scaler_src.resolve() != scaler_dst.resolve():
+        shutil.copy2(scaler_src, scaler_dst)
+
+    members: list[str] = []
+    seen: set[str] = set()
+    for p in ckpt_paths:
+        fname = f"{p.parent.name}.pt" if p.name == "best.pt" else p.name
+        if fname in seen:
+            raise ValueError(f"Nome file duplicato nel bundle ensemble: {fname!r}.")
+        seen.add(fname)
+        dst = out_dir / fname
+        if p.resolve() != dst.resolve():
+            shutil.copy2(p, dst)
+        members.append(fname)
+
+    manifest = {
+        "format_version": 1,
+        "ensemble_name": str(ensemble_name),
+        "scaler_file": "scaler.json",
+        "quantiles": [float(q) for q in quantiles],
+        "cqr_offsets": offsets.tolist(),
+        "cqr_calibration_note": str(cqr_calibration_note),
+        "members": members,
+    }
+    (out_dir / BUNDLE_MANIFEST_FILE).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return out_dir
+
+
+def run_bundle_test(
+    dataset_dir: str | Path,
+    *,
+    bundle_dir: str | Path | None = None,
+    split_name: str = "test",
+    device: str = "auto",
+    batch_size: int | None = None,
+    output_dir: str | Path | None = None,
+    use_mase: bool = True,
+    make_plots: bool = True,
+    save_preds: bool = False,
+    project_root: Path = PROJECT_ROOT,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Valuta il bundle pre-addestrato `ensemble_4arch+cqr` su un dataset esterno.
+
+    Richiede unicamente `dataset_dir` (cartella di file `<area>.npz`/`.json` nello
+    stesso formato del benchmark). Usa `scaler.json`, `domain_stats` nei checkpoint e
+    gli offset CQR congelati dentro il bundle, senza accedere a `DATA/train_*`.
+    """
+    data_dir = Path(dataset_dir).expanduser().resolve()
+    if not data_dir.is_dir():
+        raise FileNotFoundError(f"Cartella dataset non trovata: {data_dir}")
+    if split_name in ("train", "val"):
+        raise ValueError(f"split_name non può essere '{split_name}' in run_bundle_test.")
+
+    bdir = (
+        Path(bundle_dir).expanduser().resolve()
+        if bundle_dir is not None
+        else (Path(project_root) / DEFAULT_BUNDLE_DIR)
+    )
+    manifest_path = bdir / BUNDLE_MANIFEST_FILE
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Manifest del bundle non trovato: {manifest_path}. "
+            "Assicurati che il repository contenga `checkpoints/ensemble_4arch/manifest.json`."
+        )
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    scaler_rel = manifest.get("scaler_file")
+    scaler_path = (bdir / str(scaler_rel)).resolve() if scaler_rel else None
+    if scaler_path is not None and not scaler_path.is_file():
+        raise FileNotFoundError(f"Scaler del bundle non trovato: {scaler_path}")
+
+    members_raw = manifest.get("members") or []
+    member_paths = [(bdir / str(m)).resolve() for m in members_raw]
+    if len(member_paths) < 2:
+        raise ValueError(f"Il manifest {manifest_path} deve elencare almeno 2 membri.")
+    for mp in member_paths:
+        if not mp.is_file():
+            raise FileNotFoundError(f"Checkpoint membro del bundle non trovato: {mp}")
+
+    ensemble_name = str(manifest.get("ensemble_name", "ensemble_4arch"))
+    raw_offsets = manifest.get("cqr_offsets")
+    cqr_offsets = np.asarray(raw_offsets, dtype=np.float64) if raw_offsets is not None else None
+
+    if verbose:
+        print(f"Valutazione bundle '{ensemble_name}' ({len(member_paths)} modelli) su: {data_dir}")
+
+    loader_cache: dict[str, dict[str, Any]] = {}
+    member_outputs: list[
+        tuple[dict[str, Any], dict[str, PredictionSet], dict[str, np.ndarray], dict[str, np.ndarray | None]]
+    ] = []
+    for idx, mp in enumerate(member_paths, start=1):
+        if verbose:
+            print(f"  [{idx:2d}/{len(member_paths)}] Inferenza {mp.stem} ...", flush=True)
+        member_outputs.append(
+            _predict_checkpoint_splits(
+                mp,
+                splits=(split_name,),
+                device=device,
+                batch_size=batch_size,
+                loader_cache=loader_cache,
+                project_root=project_root,
+                verbose=(idx == 1 and verbose),
+                include_metadata=make_plots or save_preds,
+                split_dirs={split_name: data_dir},
+                scaler_file_override=scaler_path,
+            )
+        )
+
+    _check_ensemble_alignment([mo[1] for mo in member_outputs], (split_name,))
+    ref_meta = member_outputs[0][0]
+    ref_sets = member_outputs[0][1]
+    ref_last_obs = member_outputs[0][3]
+    naive_map = ref_last_obs if use_mase else None
+
+    ens_preds = {
+        split_name: combine_ensemble_predictions([mo[2][split_name] for mo in member_outputs]),
+    }
+    ens_meta = {
+        "checkpoint": None,
+        "experiment": ensemble_name,
+        "model": "ensemble",
+        "num_features": None,
+        "best_epoch": None,
+        "best_val_loss": None,
+        "quantiles": ref_meta["quantiles"],
+    }
+    ens_extra: dict[str, Any] = {
+        "members": [mo[0]["experiment"] for mo in member_outputs],
+        "bundle_dir": str(bdir),
+        "dataset_dir": str(data_dir),
+    }
+
+    out_dir = Path(output_dir) if output_dir is not None else (Path(project_root) / "runs" / "test_eval")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    ens_plots_dir = out_dir / "plots" if make_plots else None
+    ens_rep = _build_report_from_predictions(
+        ens_meta,
+        ens_preds,
+        ref_sets,
+        (split_name,),
+        last_obs_by_split=naive_map,
+        extra_fields=ens_extra,
+        verbose=verbose,
+        plots_dir=ens_plots_dir,
+    )
+    write_report(ens_rep, out_dir / METRICS_FILE)
+    if save_preds:
+        _save_split_predictions(out_dir, (split_name,), ens_preds, ref_sets, ref_last_obs)
+
+    reports: list[dict[str, Any]] = [ens_rep]
+    ens_rep_cqr: dict[str, Any] | None = None
+    if cqr_offsets is not None:
+        ens_cqr_preds = {split_name: apply_cqr_offsets(ens_preds[split_name], cqr_offsets)}
+        if verbose:
+            print(f"  [CQR congelato da val] {ensemble_name}+cqr")
+        ens_cqr_plots_dir = out_dir / "plots_cqr" if make_plots else None
+        ens_rep_cqr = _build_report_from_predictions(
+            ens_meta,
+            ens_cqr_preds,
+            ref_sets,
+            (split_name,),
+            last_obs_by_split=naive_map,
+            experiment_name=f"{ensemble_name}+cqr",
+            extra_fields={**ens_extra, "cqr_mode": "frozen_val", "cqr_offsets": cqr_offsets},
+            verbose=verbose,
+            plots_dir=ens_cqr_plots_dir,
+        )
+        write_report(ens_rep_cqr, out_dir / METRICS_CQR_FILE)
+        if save_preds:
+            _save_split_predictions(
+                out_dir,
+                (split_name,),
+                ens_cqr_preds,
+                ref_sets,
+                ref_last_obs,
+                template=PREDICTIONS_CQR_FILE_TEMPLATE,
+            )
+        reports.append(ens_rep_cqr)
+
+    csv_path, md_path = write_summary(reports, out_dir)
+    if verbose:
+        print("\n" + summary_markdown(reports))
+        final_rep = ens_rep_cqr if ens_rep_cqr is not None else ens_rep
+        by_target = final_rep["splits"][split_name]["by_target"]
+        print(f"Dettaglio per indice ({final_rep['experiment']}):")
+        for vi_name, tm in by_target.items():
+            print(
+                f"  {vi_name:5s} | MAE {tm['mae']:.4f} | RMSE {tm['rmse']:.4f} | "
+                f"MASE {tm.get('mase', float('nan')):.3f} | CRPS {tm.get('crps', float('nan')):.4f} | "
+                f"pinball {tm.get('pinball_loss', float('nan')):.4f} | cov80 {tm.get('coverage', float('nan')):.3f}"
+            )
+        print(f"\nReport salvati in: {out_dir} ({csv_path.name}, {md_path.name}, {METRICS_CQR_FILE})")
+
+    return {"raw": ens_rep, "cqr": ens_rep_cqr, "output_dir": str(out_dir)}

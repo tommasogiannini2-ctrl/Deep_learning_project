@@ -156,9 +156,12 @@ ood-t_chopped_multi_output_clear_sky/
 ood-s_chopped_multi_output_clear_sky/
 
 # --- Pesi dei modelli e checkpoint ---
-checkpoints/
+checkpoints/*
+!checkpoints/ensemble_4arch/
 weights/
 *.pt
+!checkpoints/ensemble_4arch/*.pt
+!checkpoints/ensemble_4arch/*.json
 *.pth
 *.ckpt
 *.safetensors

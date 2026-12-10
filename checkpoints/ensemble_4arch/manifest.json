@@ -1,0 +1,42 @@
+{
+  "format_version": 1,
+  "ensemble_name": "ensemble_4arch",
+  "scaler_file": "scaler.json",
+  "quantiles": [
+    0.1,
+    0.5,
+    0.9
+  ],
+  "cqr_offsets": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.004105291504642783,
+      0.0012696012131843681,
+      0.003975895298089838
+    ],
+    [
+      0.010292010758805814,
+      0.004126418619588512,
+      0.009662842889748335
+    ]
+  ],
+  "cqr_calibration_note": "CQR offsets fitted exclusively on internal validation split (val)",
+  "members": [
+    "residual_mlp_seed42.pt",
+    "residual_mlp_seed43.pt",
+    "residual_mlp_seed44.pt",
+    "gru_encdec_seed42.pt",
+    "gru_encdec_seed43.pt",
+    "gru_encdec_seed44.pt",
+    "transformer_seed42.pt",
+    "transformer_seed43.pt",
+    "transformer_seed44.pt",
+    "gbdt_seed42.pt",
+    "gbdt_seed43.pt",
+    "gbdt_seed44.pt"
+  ]
+}

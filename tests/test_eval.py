@@ -30,10 +30,12 @@ from src.eval import (
     apply_cqr_offsets,
     combine_ensemble_predictions,
     evaluate_split,
+    export_ensemble_bundle,
     fit_cqr_offsets,
     load_predictions_npz,
     parse_split_dirs,
     predict,
+    run_bundle_test,
     run_evaluation,
     save_predictions_npz,
     summary_markdown,
@@ -292,6 +294,41 @@ class TestCli(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertTrue(mocked.call_args.kwargs["cqr_by_days"])
         self.assertFalse(mocked.call_args.kwargs["calibrate_cqr"])
+
+    def test_eval_expands_checkpoint_globs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p43 = root / "m_seed43" / "best.pt"
+            p42 = root / "m_seed42" / "best.pt"
+            other = root / "other" / "best.pt"
+            for p in (p43, p42, other):
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"")
+
+            with mock.patch("src.eval.run_evaluation", return_value=[]) as mocked:
+                rc = cli.main([
+                    "eval",
+                    str(root / "m_seed*" / "best.pt"),
+                    "--ensemble-members",
+                    str(root / "*" / "best.pt"),
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(mocked.call_args.args[0], [p42, p43])
+            self.assertEqual(mocked.call_args.kwargs["ensemble_members"], [p42, p43, other])
+
+            with self.assertRaises(FileNotFoundError):
+                cli.main(["eval", str(root / "nonexistent*" / "best.pt"), "--no-mase"])
+
+    def test_test_parser_accepts_only_dataset_path(self) -> None:
+        args = cli._build_parser().parse_args(["test", "/path/to/hidden"])
+        self.assertEqual(args.command, "test")
+        self.assertEqual(args.dataset_path.as_posix(), "/path/to/hidden")
+        self.assertIsNone(args.bundle_dir)
+        self.assertEqual(args.device, "auto")
+        self.assertIsNone(args.output_dir)
+        self.assertFalse(args.save_preds)
+        self.assertFalse(args.no_plots)
+        self.assertFalse(args.no_mase)
 
 
 class TestCqrEnsembleAndSavePreds(unittest.TestCase):
@@ -784,6 +821,144 @@ class TestCqrEnsembleAndSavePreds(unittest.TestCase):
                 self.assertTrue(np.isfinite(rep["splits"]["id"]["overall"]["crps"]))
                 self.assertEqual(rep["splits"]["id"]["overall"]["crossing_rate"], 0.0)
             self.assertTrue((sum_dir / "ens_mix" / "predictions_cqr_id.npz").is_file())
+
+    def test_export_and_run_bundle_test_without_train_data_dir(self) -> None:
+        rng = np.random.default_rng(99)
+
+        def write_area(dir_path: Path, area_name: str, n: int) -> None:
+            h_arr = np.empty(n, dtype=object)
+            hm_arr = np.empty(n, dtype=object)
+            f_arr = np.empty(n, dtype=object)
+            fm_arr = np.empty(n, dtype=object)
+            targets = rng.uniform(0.2, 0.7, size=(n, N_FUTURE, N_TARGETS)).astype(np.float32)
+            target_masks = np.zeros((n, N_FUTURE, N_TARGETS), dtype=bool)
+            positions = np.zeros((n, N_FUTURE), dtype=np.int64)
+            climates = np.array(["unknown"] * n)
+            for i in range(n):
+                lh, lf = 12, 18
+                h = rng.normal(1.0, 0.5, size=(lh, N_DEFAULT_FEATURES)).astype(np.float32)
+                hm = np.zeros((lh, N_DEFAULT_FEATURES), dtype=bool)
+                hm[:, 18:21] = True
+                hm[[0, 5, lh - 1], 18:21] = False
+                h[[0, 5, lh - 1], 18:21] = rng.uniform(0.1, 0.8, size=(3, 3)).astype(np.float32)
+                h[hm] = np.nan
+                f = rng.normal(1.0, 0.5, size=(lf, N_DEFAULT_FEATURES)).astype(np.float32)
+                fm = np.zeros((lf, N_DEFAULT_FEATURES), dtype=bool)
+                fm[:, 18:21] = True
+                f[fm] = np.nan
+                positions[i] = [4, 9, 15]
+                h_arr[i], hm_arr[i], f_arr[i], fm_arr[i] = h, hm, f, fm
+            np.savez(
+                dir_path / f"{area_name}.npz",
+                history=h_arr, history_mask=hm_arr, future=f_arr, future_mask=fm_arr,
+                target=targets, target_mask=target_masks, future_target_positions=positions,
+                climate=climates,
+            )
+            meta = {
+                "area": area_name,
+                "feature_names": list(FEATURE_NAMES),
+                "target_names": list(TARGET_NAMES),
+                "metadata_records": [{"area": area_name, "climate": "unknown"} for _ in range(n)],
+            }
+            (dir_path / f"{area_name}.json").write_text(json.dumps(meta), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tr_dir = root / "train_tmp"
+            hidden_dir = root / "external_hidden"
+            tr_dir.mkdir(parents=True)
+            hidden_dir.mkdir(parents=True)
+            write_area(tr_dir, "A1", 12)
+            write_area(tr_dir, "A2", 12)
+            write_area(hidden_dir, "H1", 8)
+
+            scaler_src = root / "scaler_src.json"
+            scaler_src.write_text(json.dumps({
+                "mode": "standardization_arcsinh",
+                "eps": 1e-5,
+                "mean": [0.0] * N_DEFAULT_FEATURES,
+                "var": [1.0] * N_DEFAULT_FEATURES,
+                "target_mean": [0.4, 0.45, 0.3],
+                "target_var": [0.03, 0.02, 0.02],
+            }), encoding="utf-8")
+
+            cfg = copy.deepcopy(load_config())
+            cfg["data"]["root"] = "."
+            cfg["data"]["splits"] = {"train": "train_tmp"}
+            cfg["data"]["scaler_file"] = "scaler_src.json"
+            cfg["data"]["train_areas_file"] = None
+            cfg["data"]["val_fraction"] = 0.5
+            cfg["preprocessing"]["mask_wind_zeros"] = False
+            cfg["preprocessing"]["domain_features"] = ["vpd"]
+            cfg["training"]["epochs"] = 1
+            cfg["training"]["batch_size"] = 8
+            cfg["training"]["device"] = "cpu"
+
+            loaders = build_dataloaders(cfg, splits=("train", "val"), project_root=root)
+            cfg_mlp = copy.deepcopy(cfg)
+            cfg_mlp["model"]["name"] = "residual_mlp"
+            cfg_gbdt = copy.deepcopy(cfg)
+            cfg_gbdt["model"]["name"] = "gbdt"
+            cfg_gbdt["model"]["params"]["gbdt"]["max_iter"] = 6
+            cfg_gbdt["model"]["params"]["gbdt"]["min_samples_leaf"] = 2
+            cfg_gbdt["model"]["params"]["gbdt"]["n_jobs"] = 1
+
+            r_mlp = train(cfg_mlp, loaders["train"], loaders["val"], output_dir=root / "runs" / "mlp_b", verbose=False)
+            r_gbdt = train(cfg_gbdt, loaders["train"], loaders["val"], output_dir=root / "runs" / "gbdt_b", verbose=False)
+
+            offsets = np.full((N_FUTURE, N_TARGETS), 0.012, dtype=np.float64)
+            bundle_dir = root / "bundle"
+            export_ensemble_bundle(
+                [r_mlp.checkpoint_path, r_gbdt.checkpoint_path],
+                scaler_src,
+                offsets,
+                bundle_dir,
+                ensemble_name="ens_bundle",
+            )
+
+            # Verifica esplicita in totale assenza di DATA/train_multi_output_clear_sky/
+            isolated_root = root / "isolated_repo"
+            isolated_root.mkdir()
+            out_dir = isolated_root / "out"
+            rc = cli.main([
+                "test",
+                str(hidden_dir),
+                "--bundle-dir",
+                str(bundle_dir),
+                "--device",
+                "cpu",
+                "--output-dir",
+                str(out_dir),
+                "--save-preds",
+                "--no-plots",
+            ])
+            self.assertEqual(rc, 0)
+            for fname in (
+                "metrics.json",
+                "metrics_cqr.json",
+                "summary.csv",
+                "summary.md",
+                "predictions_test.npz",
+                "predictions_cqr_test.npz",
+            ):
+                self.assertTrue((out_dir / fname).is_file(), f"Manca {fname}")
+
+            raw_npz = load_predictions_npz(out_dir / "predictions_test.npz")
+            cqr_npz = load_predictions_npz(out_dir / "predictions_cqr_test.npz")
+            expected_cqr = apply_cqr_offsets(raw_npz["preds_raw"], offsets).astype(np.float32)
+            np.testing.assert_allclose(cqr_npz["preds_raw"], expected_cqr, atol=1e-6)
+
+            res = run_bundle_test(
+                hidden_dir,
+                bundle_dir=bundle_dir,
+                device="cpu",
+                output_dir=isolated_root / "out_api",
+                make_plots=False,
+                project_root=isolated_root,
+                verbose=False,
+            )
+            self.assertEqual(res["cqr"]["experiment"], "ens_bundle+cqr")
+            self.assertTrue(np.isfinite(res["cqr"]["splits"]["test"]["overall"]["mase"]))
 
 
 if __name__ == "__main__":
