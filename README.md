@@ -17,15 +17,13 @@ Progetto del corso di **Deep Learning** – Laurea Magistrale in Ingegneria dei 
    - [1.6 Parametri fissati e scelte libere](#16-parametri-fissati-e-scelte-libere)
    - [1.7 Output probabilistico e funzione di perdita](#17-output-probabilistico-e-funzione-di-perdita)
    - [1.8 Metriche di valutazione](#18-metriche-di-valutazione)
-   - [1.9 Consegna](#19-consegna)
 2. [Configurazione e iperparametri](#2-configurazione-e-iperparametri)
 3. [Setup](#3-setup)
-4. [Struttura del repository e stato dei lavori](#4-struttura-del-repository-e-stato-dei-lavori)
+4. [Struttura del repository](#4-struttura-del-repository)
 5. [Pipeline dati e contratto del batch](#5-pipeline-dati-e-contratto-del-batch)
 6. [Risultati dell'EDA](#6-risultati-delleda)
 7. [Addestramento e valutazione](#7-addestramento-e-valutazione)
 8. [Risultati](#8-risultati)
-9. [Punti aperti](#9-punti-aperti)
 
 ---
 
@@ -149,18 +147,6 @@ Il modello viene confrontato con il **modello di riferimento dei docenti**, usan
   - Pinball loss media
   - **Copertura** empirica dell'intervallo all'80% $[\hat{q}_{0.1}, \hat{q}_{0.9}]$
 
-### 1.9 Consegna
-
-- Il progetto vale il **25% del voto finale**.
-- **Presentazione**: 12 minuti esatti, seguiti da domande. I gruppi sono gli stessi della presentazione del paper.
-- **Repository del codice**:
-  - codice pulito, commentato ed eseguibile dall'inizio alla fine;
-  - `README.md` con setup, istruzioni per addestramento e valutazione, e risultati;
-  - `requirements.txt` con versioni fissate.
-- **Slide**: il file `.pptx` usato nella presentazione.
-- **Scadenza**: da comunicare.
-- Nella valutazione contano le metriche sugli split OOD, ma anche il **rigore metodologico**, la **pulizia del codice** e la **motivazione teorica delle scelte architetturali**.
-
 ---
 
 ## 2. Configurazione e iperparametri
@@ -225,70 +211,70 @@ Il repository include già il bundle auto-contenuto [`checkpoints/ensemble_4arch
 
 ---
 
-## 4. Struttura del repository e stato dei lavori
+## 4. Struttura del repository
 
 ```
 .
-├── config.yaml                 # configurazione unica (iperparametri e percorsi)         [fatto]
+├── config.yaml                 # configurazione unica (iperparametri e percorsi)
 ├── checkpoints/
-│   └── ensemble_4arch/         # bundle finale auto-contenuto (12 pesi + scaler + CQR) [fatto]
+│   └── ensemble_4arch/         # bundle finale auto-contenuto (12 pesi + scaler + CQR)
 ├── configs/
-│   ├── train_crop60_tiles.txt  # elenco delle 31 aree train con crop >= 60%            [fatto]
-│   └── ablations_crop60/       # 14 configurazioni YAML per gli studi ablativi         [fatto]
-├── requirements.txt            # dipendenze con versioni fissate                         [fatto]
-├── main.py                     # punto di ingresso (comandi test, train ed eval)         [fatto]
+│   ├── train_crop60_tiles.txt  # elenco delle 31 aree train con crop >= 60%
+│   └── ablations_crop60/       # 14 configurazioni YAML per gli studi ablativi
+├── requirements.txt            # dipendenze con versioni fissate
+├── main.py                     # punto di ingresso (comandi test, train ed eval)
 ├── docs/
-│   ├── Traccia.pdf             # traccia ufficiale del progetto                          [fatto]
-│   ├── ablations.md            # studio ablativo completo (input, architettura, CQR, ensemble) [fatto]
-│   ├── batch_contract.md       # specifica del batch e dell'interfaccia modello–pipeline [fatto]
-│   ├── bootstrap_ci.md         # intervalli di confidenza bootstrap per area             [fatto]
-│   ├── cqr_days.md             # calibrazione CQR per fasce di giorni effettivi          [fatto]
-│   ├── domain_eda.md           # studio biofisico sulla clorofilla e driver agrometeo    [fatto]
-│   ├── eda_report.pdf          # report completo dell'EDA strutturale                    [fatto]
-│   ├── error_analysis.md       # analisi errori (orizzonte, id/ood_s, area, cali, stagioni) [fatto]
-│   ├── spatiotemporal_validation.md  # partizione interna 4 viste, embargo 30gg e audit anti-leakage [fatto]
-│   ├── weather_qc.md           # audit fisico covariate meteo E-OBS e ablazioni QC       [fatto]
-│   └── figures/                # grafici e CSV versionati (error/area, cqr_days, bootstrap, weather_qc, spatiotemporal) [fatto]
+│   ├── Traccia.pdf             # traccia ufficiale del progetto
+│   ├── ablations.md            # studio ablativo completo (input, architettura, CQR, ensemble)
+│   ├── batch_contract.md       # specifica del batch e dell'interfaccia modello–pipeline
+│   ├── bootstrap_ci.md         # intervalli di confidenza bootstrap per area
+│   ├── cqr_days.md             # calibrazione CQR per fasce di giorni effettivi
+│   ├── domain_eda.md           # studio biofisico sulla clorofilla e driver agrometeo
+│   ├── eda_report.pdf          # report completo dell'EDA strutturale
+│   ├── error_analysis.md       # analisi errori (orizzonte, id/ood_s, area, cali, stagioni)
+│   ├── spatiotemporal_validation.md  # partizione interna 4 viste, embargo 30gg e audit anti-leakage
+│   ├── weather_qc.md           # audit fisico covariate meteo E-OBS e ablazioni QC
+│   └── figures/                # grafici e CSV versionati (error/area, cqr_days, bootstrap, weather_qc, spatiotemporal)
 ├── src/
-│   ├── config.py               # load_config()                                           [fatto]
-│   ├── contract.py             # costanti, tipo Batch, validatori, dummy batch           [fatto]
-│   ├── eda.py                  # analisi esplorativa strutturale dei 4 split             [fatto]
-│   ├── domain_eda.py           # Domain EDA (spettroscopia clorofilla, VPD, fenologia)   [fatto]
-│   ├── weather_qc.py           # audit fisico covariate meteo E-OBS sul solo train       [fatto]
-│   ├── spatiotemporal_validation.py  # validazione interna 4 viste + audit anti-leakage  [fatto]
-│   ├── preprocessing.py        # ArcsinhScaler, split train/val, QC meteo, feature di dominio [fatto]
-│   ├── dataset.py              # VegetationDataset CSR, padding dinamico, DataLoader     [fatto]
-│   ├── metrics.py              # script ufficiale docenti (last_observation, metrics)    [fatto]
-│   ├── losses.py               # Pinball Loss e build_loss()                             [fatto]
-│   ├── train.py                # ciclo di addestramento, checkpoint, load_model_from_checkpoint  [fatto]
-│   ├── eval.py                 # valutazione, CQR post-hoc su val (`--cqr-by-days`), ensemble e summary [fatto]
-│   ├── eval_plots.py           # grafici di training e diagnostica (incluso ensemble)   [fatto]
-│   ├── error_analysis.py       # diagnostica errori per giorni, regime, cali e stagione  [fatto]
-│   ├── area_analysis.py        # metriche per singola area e profilo latitudinale ood_s  [fatto]
-│   ├── cqr_days.py             # confronto CQR per passo vs per fasce di giorni / scalata  [fatto]
-│   ├── bootstrap_ci.py         # cluster bootstrap per area su ensemble, diversità e ablazioni [fatto]
-│   └── models/                 # architetture (baseline, RNN, Transformer, GBDT)         [fatto]
-│       ├── __init__.py         # registro dei modelli e build_model(cfg)                 [fatto]
-│       ├── baselines.py        # persistenza, persistenza probabilistica e ResidualMLP   [fatto]
-│       ├── rnn.py              # Modello A: EncoderDecoderGRU (BiGRU + GRU causale)      [fatto]
-│       ├── transformer.py      # Modello B: CrossAttentionForecaster (Transformer)         [fatto]
-│       ├── gbdt.py             # Modello C: QuantileGBDTModel (HistGradientBoosting NaN-nativo) [fatto]
-│       └── common.py           # testa dei quantili, input mask-aware, codifica tempo    [fatto]
+│   ├── config.py               # load_config()
+│   ├── contract.py             # costanti, tipo Batch, validatori, dummy batch
+│   ├── eda.py                  # analisi esplorativa strutturale dei 4 split
+│   ├── domain_eda.py           # Domain EDA (spettroscopia clorofilla, VPD, fenologia)
+│   ├── weather_qc.py           # audit fisico covariate meteo E-OBS sul solo train
+│   ├── spatiotemporal_validation.py  # validazione interna 4 viste + audit anti-leakage
+│   ├── preprocessing.py        # ArcsinhScaler, split train/val, QC meteo, feature di dominio
+│   ├── dataset.py              # VegetationDataset CSR, padding dinamico, DataLoader
+│   ├── metrics.py              # script ufficiale docenti (last_observation, metrics)
+│   ├── losses.py               # Pinball Loss e build_loss()
+│   ├── train.py                # ciclo di addestramento, checkpoint, load_model_from_checkpoint
+│   ├── eval.py                 # valutazione, CQR post-hoc su val (`--cqr-by-days`), ensemble e summary
+│   ├── eval_plots.py           # grafici di training e diagnostica (incluso ensemble)
+│   ├── error_analysis.py       # diagnostica errori per giorni, regime, cali e stagione
+│   ├── area_analysis.py        # metriche per singola area e profilo latitudinale ood_s
+│   ├── cqr_days.py             # confronto CQR per passo vs per fasce di giorni / scalata
+│   ├── bootstrap_ci.py         # cluster bootstrap per area su ensemble, diversità e ablazioni
+│   └── models/                 # architetture (baseline, RNN, Transformer, GBDT)
+│       ├── __init__.py         # registro dei modelli e build_model(cfg)
+│       ├── baselines.py        # persistenza, persistenza probabilistica e ResidualMLP
+│       ├── rnn.py              # Modello A: EncoderDecoderGRU (BiGRU + GRU causale)
+│       ├── transformer.py      # Modello B: CrossAttentionForecaster (Transformer)
+│       ├── gbdt.py             # Modello C: QuantileGBDTModel (HistGradientBoosting NaN-nativo)
+│       └── common.py           # testa dei quantili, input mask-aware, codifica tempo
 └── tests/
-    ├── test_contract.py        # test sul contratto del batch                            [fatto]
-    ├── test_preprocessing.py   # test su scaler, split per area e feature di dominio     [fatto]
-    ├── test_spatiotemporal_validation.py  # test su partizione 4 viste, embargo e audit leakage [fatto]
-    ├── test_weather_qc.py      # test su QC fisico meteo storico, clipping futuro e audit [fatto]
-    ├── test_dataset.py         # test su Dataset, collate_fn e DataLoader reali          [fatto]
-    ├── test_losses_and_common.py  # test su loss e componenti comuni dei modelli         [fatto]
-    ├── test_metrics.py         # test sulle metriche di valutazione                      [fatto]
-    ├── test_eval.py            # test su eval, --split-dir, CQR, --cqr-by-days, ensemble [fatto]
-    ├── test_error_analysis.py  # test sull'analisi errori per gruppi e CLI               [fatto]
-    ├── test_area_analysis.py   # test su metriche per area e fasce latitudinali          [fatto]
-    ├── test_cqr_days.py        # test su CQR per fasce di giorni e scalatura             [fatto]
-    ├── test_bootstrap_ci.py    # test su bootstrap per area e differenze appaiate        [fatto]
-    ├── test_models.py          # test su baseline, GRU, Transformer, GBDT e build_model  [fatto]
-    └── test_train.py           # test su training loop, checkpoint e comando train       [fatto]
+    ├── test_contract.py        # test sul contratto del batch
+    ├── test_preprocessing.py   # test su scaler, split per area e feature di dominio
+    ├── test_spatiotemporal_validation.py  # test su partizione 4 viste, embargo e audit leakage
+    ├── test_weather_qc.py      # test su QC fisico meteo storico, clipping futuro e audit
+    ├── test_dataset.py         # test su Dataset, collate_fn e DataLoader reali
+    ├── test_losses_and_common.py  # test su loss e componenti comuni dei modelli
+    ├── test_metrics.py         # test sulle metriche di valutazione
+    ├── test_eval.py            # test su eval, --split-dir, CQR, --cqr-by-days, ensemble
+    ├── test_error_analysis.py  # test sull'analisi errori per gruppi e CLI
+    ├── test_area_analysis.py   # test su metriche per area e fasce latitudinali
+    ├── test_cqr_days.py        # test su CQR per fasce di giorni e scalatura
+    ├── test_bootstrap_ci.py    # test su bootstrap per area e differenze appaiate
+    ├── test_models.py          # test su baseline, GRU, Transformer, GBDT e build_model
+    └── test_train.py           # test su training loop, checkpoint e comando train
 ```
 
 L'EDA strutturale si lancia con `python -m src.eda` (`runs/eda/`), mentre l'analisi biofisica del dominio si lancia con `python -m src.domain_eda` (`runs/domain_eda/`).
@@ -652,17 +638,3 @@ Tutte le tabelle complete e l'analisi dettagliata sulla configurazione finale `F
 - **Vento, residualità, coupling, Weather QC e pesatura per area**: su `val` (unico split di model selection) reintrodurre `wind` (`0.727`), forzare `coupling_01` (`0.732`), togliere la residualità (`0.721`) o usare la pesatura piena `area_weight_10` (`0.727`) peggiora chiaramente il riferimento `residual_mlp_seed42` (`0.704`, `CRPS 0.0237`), mentre `no_area_weight` (`0.710`, pesatura temperata `γ = 0.5` sostanzialmente neutra entro la std 3-seed `±0.007`) e `no_weather_qc` / `weather_qc_clip` (`0.705`, [`docs/weather_qc.md`](docs/weather_qc.md)) risultano sostanzialmente neutri. Sui test split `γ = 0.5` non migliora la MASE rispetto a `γ = 0` (ablation a singolo seed, §2.4), e `γ = 1.0` è l'unico valore chiaramente peggiore anche sulle viste spazio-temporali (§2.6).
 - **Gating GLU nel Transformer (verificato anche post-CQR)**: su `F = 27` `use_gating: true` migliora la MASE su **tutti e 4 gli split** (`val 0.698` vs `0.711`, `id 0.767` vs `0.781`, `ood_s 0.757` vs `0.769`, `ood_t 0.806` vs `0.810`, con IC 95% oltre zero su `id` e `ood_s`) e il CRPS post-CQR su `val`/`id`/`ood_s` (`0.0235/0.0322/0.0425` vs `0.0240/0.0327/0.0429`), mentre `no_gating` ha intervalli leggermente più larghi (`+0.6/+1.8` pp post-CQR).
 - **Scomposizione dell'ensemble (multi-seed vs multi-architettura su `F = 27`)**: a parità di modelli su singolo seed, la diversità architetturale (`ens_multiarch_seed42+cqr` a 3 modelli e `ens_multiarch4_seed42+cqr` a 4 modelli con `gbdt`: `MASE` `0.727 / 0.723 / 0.757`, `val 0.681`) supera nettamente tutti gli ensemble mono-architettura a 3 seed su tutti e 4 gli split (`0.745–0.760` `id`, `0.742–0.768` `ood_s`, `0.768–0.782` `ood_t`); combinare i due effetti nelle 4 famiglie × 3 seed (`ensemble_4arch+cqr`, 12 modelli) produce il miglior risultato complessivo su tutti i test split (`0.728 / 0.725 / 0.753`, `CRPS 0.0303 / 0.0402 / 0.0332`).
-
----
-
-## 9. Punti aperti
-
-- [x] **Allineamento protocollo docenti (31 aree `crop >= 60%`, 80/20 val)**: implementato via `configs/train_crop60_tiles.txt` e `data.val_fraction: 0.20` in `config.yaml`, lasciando invariati `id`, `ood_s`, `ood_t` e futuri test split.
-- [x] **Metriche ufficiali (`src/metrics.py`)**: integrato lo script fornito dai docenti (MASE sullo stesso split per NDVI/GNDVI/EVI con persistenza = 1.000, Pinball media sui 3 quantili, CRPS trapezoidale su `[0.1, 0.5, 0.9]`).
-- [x] **EDA e Domain EDA aggiornate sul train filtrato**: `python -m src.eda` e `python -m src.domain_eda` rieseguiti sulle 31 aree (`55.298` finestre).
-- [x] **Training multi-seed (`42/43/44`) e valutazione finale**: completati `persistence`, `probabilistic_persistence`, `residual_mlp`, `gru_encdec`, `transformer`, `gbdt` (12 modelli), CQR su `val` ed `ensemble_4arch+cqr`.
-- [x] **Versioni di Python e delle librerie**: `requirements.txt` e suite di **202 unit test** verdi (`python -m unittest discover tests`), incluso supporto `--split-dir`, bundle pre-addestrato `main.py test <dataset_path>` e test su `QuantileGBDTModel`.
-- [x] **Suite di ablation sulle 31 aree**: completate le varianti su `residual_mlp` (incluso Weather QC in [`docs/weather_qc.md`](docs/weather_qc.md)) + gating GLU su `transformer` + analisi CQR/ensemble in [`docs/ablations.md`](docs/ablations.md) (`configs/ablations_crop60/`); verifica a 3 seed di $\gamma$ e domain features in [docs/ablations.md](docs/ablations.md) §2.6.
-- [x] **Validazione interna spazio-temporale e audit anti-leakage**: partizione a 4 viste con embargo di 30 giorni, verifica `PASS` su `80/20` e `4-viste`, e benchmark end-to-end su `val_spatial`/`val_temporal`/`val_combined` in [`docs/spatiotemporal_validation.md`](docs/spatiotemporal_validation.md).
-- [x] **Error analysis finale** per regime, giorni effettivi, indice, stagione e vista per singola area su `ood_s` ([docs/error_analysis.md](docs/error_analysis.md)), **CQR per fasce di giorni** integrato come `--cqr-by-days` ([docs/cqr_days.md](docs/cqr_days.md)) e **intervalli di confidenza bootstrap per area** ([docs/bootstrap_ci.md](docs/bootstrap_ci.md)).
-- [ ] Preparazione delle **slide `.pptx`** (12 minuti).
